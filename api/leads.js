@@ -14,6 +14,10 @@ const crypto = require('crypto');
 const DB_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const DB_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const LEADS = 'pears:leads';
+// The only people leads can be assigned to. Each can optionally get a login on the Team page.
+const ASSIGNEES = ['Awad', 'Valeria', 'Joe (Yassin)'];
+const BID = ['', 'review', 'bid', 'nobid'];
+const BID_SUB = ['', 'progress', 'signed', 'lost'];
 const USERS = 'pears:users';
 
 async function redis(cmd) {
@@ -53,6 +57,24 @@ async function getUser(email) {
   try { return JSON.parse(raw); } catch (e) { return null; }
 }
 
+const ownsLead = (l, me) => normEmail(l.assignedTo) === me.email || (!!l.assignedName && l.assignedName === me.name);
+
+function cleanUrl(u) {
+  u = String(u || '').trim().slice(0, 1000);
+  if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u.replace(/^[a-z]+:\/*/i, '');
+  return u;
+}
+
+// Tidy the new fields so bad values never reach the page.
+function cleanFields(l) {
+  l.projectUrl = cleanUrl(l.projectUrl);
+  l.usState = String(l.usState || '').trim().slice(0, 60);
+  if (!BID.includes(l.bidStatus || '')) l.bidStatus = '';
+  l.bidSub = l.bidStatus === 'bid' && BID_SUB.includes(l.bidSub || '') ? (l.bidSub || '') : '';
+  return l;
+}
+
 const publicUser = u => ({ name: u.name, email: u.email, created: u.created || 0 });
 
 // Returns { role, name, email } or null.
@@ -87,12 +109,12 @@ module.exports = async (req, res) => {
 
     if (req.method === 'GET') {
       let leads = parseHash(await redis(['HGETALL', LEADS]));
-      if (!isAdmin) leads = leads.filter(l => normEmail(l.assignedTo) === me.email);
+      if (!isAdmin) leads = leads.filter(l => ownsLead(l, me));
       const team = isAdmin
         ? parseHash(await redis(['HGETALL', USERS])).map(publicUser).sort((a, b) => a.name.localeCompare(b.name))
         : [{ name: me.name, email: me.email }];
       const currency = await redis(['GET', 'pears:currency']);
-      return res.status(200).json({ me, leads, team, settings: { currency: currency || 'USD' } });
+      return res.status(200).json({ me, leads, team, assignees: ASSIGNEES, settings: { currency: currency || 'USD' } });
     }
 
     if (req.method === 'POST') {
@@ -104,16 +126,20 @@ module.exports = async (req, res) => {
         const oldRaw = await redis(['HGET', LEADS, l.id]);
         let old = null; try { old = oldRaw ? JSON.parse(oldRaw) : null; } catch (e) { old = null; }
 
+        cleanFields(l);
         if (isAdmin) {
-          const to = normEmail(l.assignedTo);
-          if (to) {
-            const u = await getUser(to);
-            if (!u) return res.status(400).json({ error: 'That team member does not exist.' });
-            l.assignedTo = u.email; l.assignedName = u.name;
+          const name = String(l.assignedName || '').trim();
+          const unchanged = old && (old.assignedName || '') === name;
+          if (name && !ASSIGNEES.includes(name) && !unchanged) return res.status(400).json({ error: 'Leads can only be assigned to ' + ASSIGNEES.join(', ') + '.' });
+          if (name) {
+            const users = parseHash(await redis(['HGETALL', USERS]));
+            const u = users.find(x => x.name === name);
+            l.assignedName = name;
+            l.assignedTo = u ? u.email : (unchanged ? (old.assignedTo || '') : '');
           } else { l.assignedTo = ''; l.assignedName = ''; }
         } else {
           // A team member may only touch leads that are theirs, and cannot hand them to someone else.
-          if (old && normEmail(old.assignedTo) !== me.email) return res.status(403).json({ error: 'This lead is not assigned to you.' });
+          if (old && !ownsLead(old, me)) return res.status(403).json({ error: 'This lead is not assigned to you.' });
           l.assignedTo = me.email; l.assignedName = me.name;
           if (old) { l.assignedAt = old.assignedAt; l.assignedBy = old.assignedBy; }
           else { l.assignedAt = Date.now(); l.assignedBy = me.name; }
@@ -133,16 +159,22 @@ module.exports = async (req, res) => {
         if (!validEmail(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
         if (!name) return res.status(400).json({ error: 'Enter the team member\'s name.' });
         const existing = await getUser(email);
+        if (!existing && !ASSIGNEES.includes(name)) return res.status(400).json({ error: 'Logins can only be created for ' + ASSIGNEES.join(', ') + '.' });
+        const clash = parseHash(await redis(['HGETALL', USERS])).find(x => x.name === name && x.email !== email);
+        if (clash) return res.status(400).json({ error: name + ' already has a login (' + clash.email + ').' });
         const pw = m.password ? String(m.password) : '';
         if (!existing && pw.length < 6) return res.status(400).json({ error: 'Choose a password of at least 6 characters.' });
         if (pw && pw.length < 6) return res.status(400).json({ error: 'Choose a password of at least 6 characters.' });
         const u = Object.assign({}, existing || { email, created: Date.now() }, { name });
         if (pw) { u.salt = crypto.randomBytes(16).toString('hex'); u.hash = hashPw(pw, u.salt); }
         await redis(['HSET', USERS, email, JSON.stringify(u)]);
-        // Keep the name on their leads in step if it changed.
-        if (existing && existing.name !== name) {
-          const leads = parseHash(await redis(['HGETALL', LEADS])).filter(l => normEmail(l.assignedTo) === email);
-          for (const l of leads) { l.assignedName = name; await redis(['HSET', LEADS, l.id, JSON.stringify(l)]); }
+        // Link this login to every lead assigned to this name, and keep names in step.
+        const leads = parseHash(await redis(['HGETALL', LEADS]))
+          .filter(l => normEmail(l.assignedTo) === email || l.assignedName === name);
+        for (const l of leads) {
+          if (l.assignedTo === email && l.assignedName === name) continue;
+          l.assignedTo = email; l.assignedName = name;
+          await redis(['HSET', LEADS, l.id, JSON.stringify(l)]);
         }
         return res.status(200).json({ ok: true, member: publicUser(u) });
       }
@@ -161,15 +193,13 @@ module.exports = async (req, res) => {
       if (q.member) {
         const email = normEmail(q.member);
         await redis(['HDEL', USERS, email]);
-        // Their leads go back to "Unassigned" so nothing is lost.
+        // Removing a login keeps the leads assigned to the person's name; it only unlinks the email.
         const leads = parseHash(await redis(['HGETALL', LEADS])).filter(l => normEmail(l.assignedTo) === email);
         for (const l of leads) {
-          const act = Array.isArray(l.activity) ? l.activity : [];
-          act.unshift({ t: Date.now(), text: 'Unassigned (' + (l.assignedName || email) + ' was removed from the team)', by: me.name });
-          Object.assign(l, { assignedTo: '', assignedName: '', activity: act, updated: Date.now() });
+          l.assignedTo = '';
           await redis(['HSET', LEADS, l.id, JSON.stringify(l)]);
         }
-        return res.status(200).json({ ok: true, unassigned: leads.length });
+        return res.status(200).json({ ok: true, unlinked: leads.length });
       }
       const id = q.id;
       if (!id) return res.status(400).json({ error: 'Missing id' });
