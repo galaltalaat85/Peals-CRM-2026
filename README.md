@@ -15,11 +15,20 @@ Environment variables (Vercel > Project > Settings > Environment Variables):
 - Business development team: each person signs in with their own email and password.
   They see and edit only the leads assigned to them. Leads they add are assigned to them.
 
+## Stages
+- Three stages: Under Review, Bid, No Bid. New leads start at Under Review.
+- A Bid lead also has a Bid status: In Progress, Signed or Closed (shown only when the stage is Bid).
+- Open = Under Review or Bid · In Progress. Win rate = Signed ÷ (Signed + Closed).
+- Older leads from the previous pipeline are shown at the nearest new stage when they load:
+  New, Try to reach, Contacted, Qualified, On hold → Under Review; Proposal, Negotiation → Bid · In Progress;
+  Won → Bid · Signed; Lost → Bid · Closed; Not qualified → No Bid. A lead that already had the separate
+  Status field set uses that instead. The database changes only when a lead is saved; the old stage is kept as legacyStage.
+
 ## Lead fields
-- Project link: a clickable link on the lead (table, pipeline card and lead panel).
-- State: the US state the lead is in, shown as a badge. Filter leads by state; Analytics shows leads by state.
-- Status: Under Review, Bid or No Bid. A "Bid" lead also has a bid status: In Progress, Signed or Closed Lost.
-  Filter by status; Analytics shows the breakdown. This is separate from the pipeline stage.
+- Name, Company, Phone, Email, Project type, State, Project link, Estimated value, Source, Stage (+ Bid status),
+  Next follow-up, Assigned to, Project description.
+- Project link is clickable; State shows as a badge with its own filter and chart.
+- Location was removed from the form. Values already saved stay in the database but are no longer shown.
 
 ## Team and assigning leads
 - Leads can only be assigned to Awad, Valeria and Joe (Yassin). The list is ASSIGNEES at the top of api/leads.js.

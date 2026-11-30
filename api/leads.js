@@ -16,8 +16,28 @@ const DB_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST
 const LEADS = 'pears:leads';
 // The only people leads can be assigned to. Each can optionally get a login on the Team page.
 const ASSIGNEES = ['Awad', 'Valeria', 'Joe (Yassin)'];
-const BID = ['', 'review', 'bid', 'nobid'];
-const BID_SUB = ['', 'progress', 'signed', 'lost'];
+// Stage: review | bid | nobid. A Bid lead also has bidSub: progress | signed | closed.
+const MAIN = ['review', 'bid', 'nobid'];
+const SUBS = ['progress', 'signed', 'closed'];
+// Older leads used a longer pipeline; each old stage maps to the nearest new one.
+const OLD_MAP = { new: 'review', trying: 'review', contacted: 'review', qualified: 'review', onhold: 'review',
+  proposal: 'progress', negotiation: 'progress', won: 'signed', lost: 'closed', notqualified: 'nobid' };
+const fromKey = k => SUBS.includes(k) ? { stage: 'bid', bidSub: k } : { stage: k, bidSub: '' };
+
+function migrate(l) {
+  if (!MAIN.includes(l.stage)) {
+    if (l.stage) l.legacyStage = l.legacyStage || l.stage;
+    let k;
+    if (l.bidStatus === 'review' || l.bidStatus === 'nobid') k = l.bidStatus;
+    else if (l.bidStatus === 'bid') k = l.bidSub === 'lost' ? 'closed' : (l.bidSub || 'progress');
+    else k = OLD_MAP[l.stage] || 'review';
+    Object.assign(l, fromKey(k));
+  }
+  if (l.stage === 'bid') { if (l.bidSub === 'lost') l.bidSub = 'closed'; if (!SUBS.includes(l.bidSub)) l.bidSub = 'progress'; }
+  else l.bidSub = '';
+  delete l.bidStatus; delete l.maxStage;
+  return l;
+}
 const USERS = 'pears:users';
 
 async function redis(cmd) {
@@ -70,9 +90,7 @@ function cleanUrl(u) {
 function cleanFields(l) {
   l.projectUrl = cleanUrl(l.projectUrl);
   l.usState = String(l.usState || '').trim().slice(0, 60);
-  if (!BID.includes(l.bidStatus || '')) l.bidStatus = '';
-  l.bidSub = l.bidStatus === 'bid' && BID_SUB.includes(l.bidSub || '') ? (l.bidSub || '') : '';
-  return l;
+  return migrate(l);
 }
 
 const publicUser = u => ({ name: u.name, email: u.email, created: u.created || 0 });
@@ -108,7 +126,7 @@ module.exports = async (req, res) => {
     const forbid = () => res.status(403).json({ error: 'Only the admin can do this.' });
 
     if (req.method === 'GET') {
-      let leads = parseHash(await redis(['HGETALL', LEADS]));
+      let leads = parseHash(await redis(['HGETALL', LEADS])).map(migrate);
       if (!isAdmin) leads = leads.filter(l => ownsLead(l, me));
       const team = isAdmin
         ? parseHash(await redis(['HGETALL', USERS])).map(publicUser).sort((a, b) => a.name.localeCompare(b.name))
