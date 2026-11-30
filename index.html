@@ -15,7 +15,7 @@
   --bg:#F0F2F5; --surface:#FFFFFF; --surface2:#F6F7F9; --ink:#14202B; --muted:#5B6873; --line:#E1E5EA;
   --side:#0F1E2B; --side2:#183041; --side-ink:#E4EAEF; --side-muted:#8DA0AF;
   --gold:#E0A526; --gold-ink:#1E1503; --focus:#2A76A6; --danger:#B3402F;
-  --c-new:#66737E; --c-trying:#7B5EA7; --c-contacted:#2A76A6; --c-qualified:#17877A; --c-proposal:#B77E0C; --c-negotiation:#C25A1C; --c-won:#3F7D22; --c-lost:#A63F35; --c-notqualified:#8A6248; --c-onhold:#B0507A;
+  --c-new:#66737E; --c-trying:#7B5EA7; --c-contacted:#2A76A6; --c-qualified:#17877A; --c-proposal:#B77E0C; --c-negotiation:#C25A1C; --c-won:#3F7D22; --c-lost:#A63F35; --c-notqualified:#8A6248; --c-onhold:#B0507A; --c-review:#B77E0C; --c-progress:#2A76A6; --c-signed:#3F7D22; --c-closed:#A63F35; --c-nobid:#66737E;
   --shadow:0 1px 2px rgba(15,30,43,.06),0 6px 18px rgba(15,30,43,.05);
   --head:'Archivo','Arial Narrow',Arial,sans-serif; --body:'Public Sans',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;
 }
@@ -23,14 +23,14 @@
   :root:not([data-theme="light"]){
     --bg:#0B1218; --surface:#141F28; --surface2:#101A22; --ink:#E8EDF1; --muted:#93A1AD; --line:#233240;
     --side:#08111A; --side2:#122433; --danger:#E27A6C; --focus:#5AA6D3;
-    --c-new:#9AA5AD; --c-trying:#B39DDB; --c-contacted:#5AA6D3; --c-qualified:#4CC2B2; --c-proposal:#E0B04A; --c-negotiation:#EE8E57; --c-won:#7CBF57; --c-lost:#E07A70; --c-notqualified:#C2A08A; --c-onhold:#E091B4;
+    --c-new:#9AA5AD; --c-trying:#B39DDB; --c-contacted:#5AA6D3; --c-qualified:#4CC2B2; --c-proposal:#E0B04A; --c-negotiation:#EE8E57; --c-won:#7CBF57; --c-lost:#E07A70; --c-notqualified:#C2A08A; --c-onhold:#E091B4; --c-review:#E0B04A; --c-progress:#5AA6D3; --c-signed:#7CBF57; --c-closed:#E07A70; --c-nobid:#9AA5AD;
     --shadow:0 1px 2px rgba(0,0,0,.3);
   }
 }
 :root[data-theme="dark"]{
   --bg:#0B1218; --surface:#141F28; --surface2:#101A22; --ink:#E8EDF1; --muted:#93A1AD; --line:#233240;
   --side:#08111A; --side2:#122433; --danger:#E27A6C; --focus:#5AA6D3;
-  --c-new:#9AA5AD; --c-trying:#B39DDB; --c-contacted:#5AA6D3; --c-qualified:#4CC2B2; --c-proposal:#E0B04A; --c-negotiation:#EE8E57; --c-won:#7CBF57; --c-lost:#E07A70; --c-notqualified:#C2A08A; --c-onhold:#E091B4;
+  --c-new:#9AA5AD; --c-trying:#B39DDB; --c-contacted:#5AA6D3; --c-qualified:#4CC2B2; --c-proposal:#E0B04A; --c-negotiation:#EE8E57; --c-won:#7CBF57; --c-lost:#E07A70; --c-notqualified:#C2A08A; --c-onhold:#E091B4; --c-review:#E0B04A; --c-progress:#5AA6D3; --c-signed:#7CBF57; --c-closed:#E07A70; --c-nobid:#9AA5AD;
   --shadow:0 1px 2px rgba(0,0,0,.3);
 }
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -406,37 +406,51 @@ const ICONS={
 const ic=(n,c)=>'<svg class="ic '+(c||'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICONS[n]||'')+'</svg>';
 
 /* ---------- constants ---------- */
+/* Stage: three main stages. "Bid" has a second list (In Progress, Signed, Closed).
+   Each lead keeps stage (review | bid | nobid) and, for Bid, bidSub (progress | signed | closed).
+   For the board, tiles and charts each lead has one "key": review, progress, signed, closed or nobid. */
+const MAIN=[{id:'review',name:'Under Review'},{id:'bid',name:'Bid'},{id:'nobid',name:'No Bid'}];
+const SUBS=[{id:'progress',name:'In Progress'},{id:'signed',name:'Signed'},{id:'closed',name:'Closed'}];
 const STAGES=[
-  {id:'new',name:'New',p:.10,icon:'sparkles'},
-  {id:'trying',name:'Try to reach',p:.15,icon:'phonecall'},
-  {id:'contacted',name:'Contacted',p:.20,icon:'message'},
-  {id:'qualified',name:'Qualified',p:.40,icon:'badge'},
-  {id:'proposal',name:'Proposal',p:.60,icon:'file'},
-  {id:'negotiation',name:'Negotiation',p:.80,icon:'swap'},
-  {id:'won',name:'Won',p:1,icon:'trophy'},
-  {id:'lost',name:'Lost',p:0,icon:'xcircle'},
-  {id:'notqualified',name:'Not qualified',p:0,icon:'userx'},
-  {id:'onhold',name:'On hold',p:0,icon:'pause'}
+  {id:'review',name:'Under Review',p:.2,icon:'clock'},
+  {id:'progress',name:'Bid · In Progress',p:.5,icon:'activity'},
+  {id:'signed',name:'Bid · Signed',p:1,icon:'trophy'},
+  {id:'closed',name:'Bid · Closed',p:0,icon:'xcircle'},
+  {id:'nobid',name:'No Bid',p:0,icon:'userx'}
 ];
-const OPEN=['new','trying','contacted','qualified','proposal','negotiation'];
-const PATH=['new','trying','contacted','qualified','proposal','negotiation','won'];
-const RANK=Object.fromEntries(PATH.map((id,i)=>[id,i]));
-const TILES=OPEN.concat(['onhold','notqualified','lost','won']);
+const OPEN=['review','progress'];
+const TILES=STAGES.map(s=>s.id);
 const IDX=Object.fromEntries(STAGES.map((s,i)=>[s.id,i]));
 const SNAME=Object.fromEntries(STAGES.map(s=>[s.id,s.name]));
 const SICON=Object.fromEntries(STAGES.map(s=>[s.id,s.icon]));
+const keyOf=l=>l.stage==='bid'?(l.bidSub||'progress'):(l.stage==='nobid'?'nobid':'review');
+const fromKey=k=>SUBS.some(x=>x.id===k)?{stage:'bid',bidSub:k}:{stage:k,bidSub:''};
+/* Older leads used the long pipeline (New … Won/Lost) and a separate Status field.
+   This maps them to the nearest new stage when they are loaded. Nothing is changed in the database until the lead is saved. */
+const OLD_MAP={new:'review',trying:'review',contacted:'review',qualified:'review',onhold:'review',
+  proposal:'progress',negotiation:'progress',won:'signed',lost:'closed',notqualified:'nobid'};
+function migrate(l){
+  if(!l)return l;
+  if(!MAIN.some(m=>m.id===l.stage)){
+    if(l.stage)l.legacyStage=l.legacyStage||l.stage;
+    let k;
+    if(l.bidStatus==='review'||l.bidStatus==='nobid')k=l.bidStatus;
+    else if(l.bidStatus==='bid')k=l.bidSub==='lost'?'closed':(l.bidSub||'progress');
+    else k=OLD_MAP[l.stage]||'review';
+    Object.assign(l,fromKey(k));
+  }
+  if(l.stage==='bid'){if(l.bidSub==='lost')l.bidSub='closed';if(!SUBS.some(x=>x.id===l.bidSub))l.bidSub='progress'}
+  else l.bidSub='';
+  delete l.bidStatus;delete l.maxStage;
+  return l;
+}
 const PROJECTS=['New build','Renovation','Extension','Commercial fit-out','Roofing','External works','Other'];
 const SOURCES=['Referral','Website','Social media','Walk-in','Phone call','Bids','Repeat client'];
 /* Leads can only be assigned to these people (the server sends the same list). */
 let ASSIGNEES=['Awad','Valeria','Joe (Yassin)'];
-/* Bid status: three main statuses; "Bid" has its own sub-statuses. */
-const BIDS=[{id:'review',name:'Under Review'},{id:'bid',name:'Bid'},{id:'nobid',name:'No Bid'}];
-const BIDSUBS=[{id:'progress',name:'In Progress'},{id:'signed',name:'Signed'},{id:'lost',name:'Closed Lost'}];
-const BNAME=Object.fromEntries(BIDS.concat(BIDSUBS).map(b=>[b.id,b.name]));
-const bidText=l=>!l.bidStatus?'':BNAME[l.bidStatus]+(l.bidStatus==='bid'&&l.bidSub?' · '+BNAME[l.bidSub]:'');
 const US_STATES=['Alabama','Alaska','Arizona','Arkansas','California','Colorado','Connecticut','Delaware','District of Columbia','Florida','Georgia','Hawaii','Idaho','Illinois','Indiana','Iowa','Kansas','Kentucky','Louisiana','Maine','Maryland','Massachusetts','Michigan','Minnesota','Mississippi','Missouri','Montana','Nebraska','Nevada','New Hampshire','New Jersey','New Mexico','New York','North Carolina','North Dakota','Ohio','Oklahoma','Oregon','Pennsylvania','Rhode Island','South Carolina','South Dakota','Tennessee','Texas','Utah','Vermont','Virginia','Washington','West Virginia','Wisconsin','Wyoming'];
 /* Older leads were saved with source "Tender"; they now show as "Bids". */
-const fixSource=l=>{if(l&&l.source==='Tender')l.source='Bids';return l};
+const fixSource=l=>{if(l&&l.source==='Tender')l.source='Bids';return migrate(l)};
 const NAV=[
   {id:'dashboard',name:'Dashboard',icon:'dashboard'},
   {id:'leads',name:'Leads',icon:'users',bd:'b-leads'},
@@ -447,7 +461,7 @@ const NAV=[
 
 /* ---------- state ---------- */
 const state={view:'dashboard',mkRange:'all',leads:[],currency:'USD',loading:true,offline:false,
-  q:'',stage:'all',source:'all',owner:'all',region:'all',bid:'all',due:false,sort:'newest',editing:null,armed:null,
+  q:'',stage:'all',source:'all',owner:'all',region:'all',due:false,sort:'newest',editing:null,armed:null,
   me:IN_CLAUDE?{role:'admin',name:'Admin',email:''}:null,team:[]};
 let leadsCol=null,settingsDoc=null,downloads=null;
 let PW=BUILT_IN_PASSWORD||null,EM='';
@@ -460,9 +474,7 @@ const ownerName=l=>{if(l.assignedName)return l.assignedName;if(!l.assignedTo)ret
 const safeUrl=u=>{u=String(u||'').trim();if(!u)return '';if(!/^https?:\/\//i.test(u))u='https://'+u.replace(/^[a-z]+:\/*/i,'');return u};
 const linkHtml=(l,label)=>l.projectUrl?'<a class="plink" href="'+esc(safeUrl(l.projectUrl))+'" target="_blank" rel="noopener noreferrer">'+ic('link','sm')+esc(label||'Project link')+'</a>':'';
 const stateHtml=l=>l.usState?'<span class="stpill">'+ic('pin','sm')+esc(l.usState)+'</span>':'<span class="stpill none">No state</span>';
-const bidHtml=l=>{if(!l.bidStatus)return '<span class="owner none">—</span>';let h='<span class="chip bchip '+l.bidStatus+'">'+ic('flag')+esc(BNAME[l.bidStatus])+'</span>';
-  if(l.bidStatus==='bid'&&l.bidSub)h+=' <span class="chip bchip '+l.bidSub+'">'+esc(BNAME[l.bidSub])+'</span>';return h};
-const matchBid=(l,f)=>f==='all'?true:f==='none'?!l.bidStatus:f.indexOf('bid:')===0?(l.bidStatus==='bid'&&l.bidSub===f.slice(4)):l.bidStatus===f;
+const matchStage=(l,f)=>f==='all'?true:f==='open'?isOpen(l):f==='bid'?l.stage==='bid':keyOf(l)===f;
 let dragId=null;
 
 /* ---------- helpers ---------- */
@@ -489,7 +501,7 @@ function ago(t){
   return new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
 }
 function dueInfo(l,short){
-  if(!l.followUp||!OPEN.includes(l.stage))return {cls:'',text:l.followUp?fmtDate(l.followUp):'—'};
+  if(!l.followUp||!isOpen(l))return {cls:'',text:l.followUp?fmtDate(l.followUp):'—'};
   const t=today();
   if(l.followUp<t){
     if(short){const n=Math.max(1,Math.round((new Date(t)-new Date(l.followUp))/864e5));return {cls:'over',text:n+'d overdue'}}
@@ -509,22 +521,22 @@ function assignMailto(l){
   const nm=ownerName(l);const m=memberByName(nm)||memberByEmail(l.assignedTo);const to=m?m.email:l.assignedTo;if(!to)return '';
   const lines=['Hi '+(nm.split(' ')[0]||'')+',','','A new lead has been assigned to you in Pearls CRM:','',
     'Lead: '+l.name,l.company?'Company: '+l.company:null,l.phone?'Phone: '+l.phone:null,l.email?'Email: '+l.email:null,
-    'Project: '+(l.project||'—')+(l.location?' · '+l.location:''),'State: '+(l.usState||'—'),l.projectUrl?'Project link: '+safeUrl(l.projectUrl):null,
-    l.bidStatus?'Status: '+bidText(l):null,l.value?'Estimated value: '+money(l.value):null,
-    'Source: '+(l.source||'—'),'Stage: '+(SNAME[l.stage]||l.stage),l.followUp?'Next follow-up: '+fmtDate(l.followUp):null,
-    l.notes?'Notes: '+l.notes:null,'','Open the CRM: '+location.origin+'/','','Thanks,',actor()].filter(x=>x!==null);
+    'Project: '+(l.project||'—'),'State: '+(l.usState||'—'),l.projectUrl?'Project link: '+safeUrl(l.projectUrl):null,
+    l.value?'Estimated value: '+money(l.value):null,
+    'Source: '+(l.source||'—'),'Stage: '+SNAME[keyOf(l)],l.followUp?'Next follow-up: '+fmtDate(l.followUp):null,
+    l.notes?'Project description: '+l.notes:null,'','Open the CRM: '+location.origin+'/','','Thanks,',actor()].filter(x=>x!==null);
   return 'mailto:'+encodeURIComponent(to)+'?subject='+encodeURIComponent('New lead assigned: '+l.name)+'&body='+encodeURIComponent(lines.join('\n'));
 }
 const newId=()=>'l_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const clean=o=>JSON.parse(JSON.stringify(o));
-const reached=l=>{const m=l.maxStage!=null?RANK[l.maxStage]:RANK[l.stage];return m==null?0:m};
 const pct=(a,b)=>b?(Math.round(a/b*1000)/10)+'%':'0%';
 const AV=['#1F5F86','#0F6F64','#634A8C','#8A5E08','#A34A14','#8F3A60','#2F6418','#45546E'];
 function avColor(n){let h=0;for(const ch of String(n||''))h=(h*31+ch.charCodeAt(0))>>>0;return AV[h%AV.length]}
 const initials=n=>(String(n||'?').replace(/[^\p{L}\p{N}\s]/gu,'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('')||'?').toUpperCase();
 const avatar=(n,c)=>'<span class="av '+(c||'')+'" style="--ac:'+avColor(n)+'">'+esc(initials(n))+'</span>';
 const stageChip=id=>'<span class="chip" style="--sc:var(--c-'+id+')">'+ic(SICON[id])+esc(SNAME[id]||id)+'</span>';
-const isOpen=l=>OPEN.includes(l.stage);
+const isOpen=l=>OPEN.includes(keyOf(l));
+const isWon=l=>keyOf(l)==='signed',isLost=l=>keyOf(l)==='closed';
 const sumV=a=>a.reduce((x,l)=>x+(+l.value||0),0);
 const dueCount=()=>state.leads.filter(l=>isOpen(l)&&l.followUp&&l.followUp<=today()).length;
 
@@ -581,7 +593,7 @@ async function saveCurrency(c){
 }
 function signOut(wrong){
   try{localStorage.removeItem('pears_crm_pw');localStorage.removeItem('pears_crm_auth')}catch(e){}
-  PW=null;EM='';state.leads=[];state.team=[];state.me=null;state.owner='all';state.region='all';state.bid='all';state.view='dashboard';state.loading=true;renderAll();showLogin(wrong?'That email or password was not accepted.':'');
+  PW=null;EM='';state.leads=[];state.team=[];state.me=null;state.owner='all';state.region='all';state.view='dashboard';state.loading=true;renderAll();showLogin(wrong?'That email or password was not accepted.':'');
 }
 function showLogin(msg){$('#login').hidden=false;$('#lgerr').textContent=msg||'';setTimeout(()=>($('#lgem').value?$('#lgpw'):$('#lgem')).focus(),50)}
 async function tryLogin(){
@@ -598,27 +610,24 @@ function startPolling(){
 }
 
 /* ---------- stage moves ---------- */
-async function moveLead(id,stage){
+async function moveLead(id,key){
   const l=state.leads.find(x=>x.id===id);
-  if(!l||l.stage===stage)return;
+  if(!l||!SNAME[key]||keyOf(l)===key)return;
   const act=(l.activity||[]).slice();
-  act.unshift({t:Date.now(),text:'Moved from '+SNAME[l.stage]+' to '+SNAME[stage],by:actor()});
-  let ms=l.maxStage!=null?l.maxStage:(RANK[l.stage]!=null?l.stage:'new');
-  if(RANK[stage]!=null&&RANK[stage]>(RANK[ms]||0))ms=stage;
-  try{await patchLead(id,{stage,maxStage:ms,activity:act});toast(l.name+' moved to '+SNAME[stage])}catch(e){}
+  act.unshift({t:Date.now(),text:'Moved from '+SNAME[keyOf(l)]+' to '+SNAME[key],by:actor()});
+  try{await patchLead(id,Object.assign(fromKey(key),{activity:act}));toast(l.name+' moved to '+SNAME[key])}catch(e){}
 }
 
 /* ---------- filtering ---------- */
 function filtered(){
   const q=state.q.trim().toLowerCase();
   let r=state.leads.filter(l=>{
-    if(state.stage==='open'?!isOpen(l):(state.stage!=='all'&&l.stage!==state.stage))return false;
+    if(!matchStage(l,state.stage))return false;
     if(state.source!=='all'&&l.source!==state.source)return false;
     if(state.owner==='none'?!!ownerName(l):(state.owner!=='all'&&ownerName(l)!==state.owner))return false;
     if(state.region!=='all'&&(state.region==='none'?!!l.usState:l.usState!==state.region))return false;
-    if(!matchBid(l,state.bid))return false;
     if(state.due&&!(isOpen(l)&&l.followUp&&l.followUp<=today()))return false;
-    if(q){const h=[l.name,l.company,l.phone,l.email,l.location,l.usState,l.project,l.projectUrl,l.notes,ownerName(l),bidText(l)].join(' ').toLowerCase();if(!h.includes(q))return false}
+    if(q){const h=[l.name,l.company,l.phone,l.email,l.usState,l.project,l.projectUrl,l.notes,ownerName(l),SNAME[keyOf(l)]].join(' ').toLowerCase();if(!h.includes(q))return false}
     return true;
   });
   const s=state.sort;
@@ -672,8 +681,8 @@ function marketingHtml(){
   const days=state.mkRange==='all'?0:+state.mkRange;
   const cutoff=days?Date.now()-days*864e5:0;
   const L=state.leads.filter(l=>!days||(l.created||0)>=cutoff);
-  const isQ=l=>reached(l)>=RANK.qualified;
-  const isW=l=>l.stage==='won';
+  const isQ=l=>l.stage==='bid';
+  const isW=isWon;
   const created=L.length,qual=L.filter(isQ).length,won=L.filter(isW).length;
   const max=niceMax(Math.max(created,qual,won));
   const ticks=[0,.25,.5,.75,1];
@@ -688,24 +697,24 @@ function marketingHtml(){
     '<select id="mkrange" class="sp" aria-label="Period">'+
       [['all','All time'],['30','Last 30 days'],['90','Last 90 days'],['180','Last 6 months']].map(o=>'<option value="'+o[0]+'"'+(state.mkRange===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+
     '</select></div>'+
-    '<div class="mk-top"><div class="mk-chart" role="img" aria-label="Created '+created+', qualified '+qual+', won '+won+'">'+
+    '<div class="mk-top"><div class="mk-chart" role="img" aria-label="Created '+created+', bid '+qual+', signed '+won+'">'+
       '<div class="mk-grid">'+ticks.map(t=>'<div style="bottom:'+t*100+'%"><span>'+(Math.round(max*t*10)/10)+'</span></div>').join('')+'</div>'+
-      '<div class="mk-cols">'+bar(created,'var(--c-contacted)','Created leads')+arrow(pct(qual,created))+bar(qual,'var(--c-qualified)','Qualified leads')+arrow(pct(won,qual))+bar(won,'var(--c-won)','Won jobs')+'</div></div>'+
+      '<div class="mk-cols">'+bar(created,'var(--c-contacted)','Created leads')+arrow(pct(qual,created))+bar(qual,'var(--c-progress)','Bid leads')+arrow(pct(won,qual))+bar(won,'var(--c-signed)','Signed jobs')+'</div></div>'+
       '<div><div class="ringbox">'+ringSvg(conv)+'<div class="ringtxt"><b>'+pct(won,created)+'</b><span>Conversion rate</span></div></div>'+
-      '<div class="ringcap"><b>'+won+'</b> won of <b>'+created+'</b> created</div></div></div>'+
-    '<div class="mk-table"><table><thead><tr><th>Lead source</th><th class="c">Created leads</th><th class="c">Qualified leads</th><th class="c">Won jobs</th><th class="c">Conversion rate</th></tr></thead><tbody>'+
+      '<div class="ringcap"><b>'+won+'</b> signed of <b>'+created+'</b> created</div></div></div>'+
+    '<div class="mk-table"><table><thead><tr><th>Lead source</th><th class="c">Created leads</th><th class="c">Bid leads</th><th class="c">Signed jobs</th><th class="c">Conversion rate</th></tr></thead><tbody>'+
     (srcs.length?srcs.map(r=>'<tr data-source="'+esc(r.name)+'"><td><b>'+esc(r.name)+'</b></td><td class="c">'+r.c+'<small>'+pct(r.q,r.c)+'</small></td><td class="c">'+r.q+'<small>'+pct(r.w,r.q)+'</small></td><td class="c">'+r.w+'</td><td class="c"><span class="pill'+(r.w?' good':'')+'">'+pct(r.w,r.c)+'</span></td></tr>').join('')+
       '<tr><td>Total</td><td class="c">'+created+'</td><td class="c">'+qual+'</td><td class="c">'+won+'</td><td class="c">'+pct(won,created)+'</td></tr>'
       :'<tr><td colspan="5"><div class="empty">'+(state.loading?'Loading…':'No leads in this period.')+'</div></td></tr>')+
     '</tbody></table></div>'+
-    '<div class="note">Qualified means a lead reached the Qualified stage or later. The grey percentage next to Created leads is the share that became qualified, and next to Qualified leads the share that were won. Select a source to see its leads.</div></div>';
+    '<div class="note">Bid leads are leads at the Bid stage (In Progress, Signed or Closed). The grey percentage next to Created leads is the share that went to Bid, and next to Bid leads the share that were signed. Select a source to see its leads.</div></div>';
 }
 function renderDashboard(){
   const all=state.leads;
   const open=all.filter(isOpen);
-  const won=all.filter(l=>l.stage==='won'),lost=all.filter(l=>l.stage==='lost');
+  const won=all.filter(isWon),lost=all.filter(isLost);
   const pipe=sumV(open);
-  const weighted=open.reduce((x,l)=>x+(+l.value||0)*STAGES[IDX[l.stage]].p,0);
+  const weighted=open.reduce((x,l)=>x+(+l.value||0)*STAGES[IDX[keyOf(l)]].p,0);
   const closed=won.length+lost.length;
   const wr=closed?Math.round(won.length/closed*100):null;
   const now=new Date();const mk=d=>d.getFullYear()+'-'+pad(d.getMonth()+1);
@@ -720,28 +729,28 @@ function renderDashboard(){
   const feed=[];all.forEach(l=>(l.activity||[]).forEach(a=>feed.push({t:a.t,text:a.text+(a.by?' · by '+a.by:''),name:l.name,id:l.id})));
   feed.sort((a,b)=>b.t-a.t);
   const total=all.length||1;
-  const segs=TILES.map(id=>({id,n:all.filter(l=>l.stage===id).length}));
+  const segs=TILES.map(id=>({id,n:all.filter(l=>keyOf(l)===id).length}));
   const samples=isAdmin()&&all.some(l=>l.sample);
 
   $('#view').innerHTML='<div class="stack">'+
    '<div class="kpis">'+
      kpi('dollar','var(--c-contacted)','Open pipeline',money(pipe,true),open.length+' open leads')+
      kpi('trend','var(--c-qualified)','Weighted forecast',money(weighted,true),'Value × stage odds')+
-     kpi('trophy','var(--c-won)','Win rate',wr==null?'—':wr+'%',won.length+' won, '+lost.length+' lost')+
+     kpi('trophy','var(--c-won)','Win rate',wr==null?'—':wr+'%',won.length+' signed, '+lost.length+' closed')+
      kpi('sparkles','var(--c-negotiation)','New leads this month',thisM,delta)+
      kpi('clock',dueList.length?'var(--danger)':'var(--c-new)','Follow-ups due',dueList.length,dueList.length?'<button class="btn small" data-act="due">View leads</button>':'Nothing overdue')+
    '</div>'+
    '<div class="card"><div class="card-head"><div><h3>Pipeline at a glance</h3><p class="hint">Select a stage to see its leads.</p></div>'+(samples?'<button class="btn small sp" data-act="clearsample">'+(state.armed==='sample'?'Confirm: remove sample leads':'Remove sample leads')+'</button>':'')+'</div>'+
      '<div class="seg" role="img" aria-label="Lead distribution by stage">'+segs.filter(s=>s.n).map(s=>'<i title="'+SNAME[s.id]+': '+s.n+'" style="flex:'+s.n+';--sc:var(--c-'+s.id+')"></i>').join('')+'</div>'+
-     '<div class="tiles">'+segs.map(s=>{const items=all.filter(l=>l.stage===s.id);
+     '<div class="tiles">'+segs.map(s=>{const items=all.filter(l=>keyOf(l)===s.id);
        return '<button class="tile" data-stage="'+s.id+'" style="--sc:var(--c-'+s.id+')"><div class="tp"><span class="chip-ic">'+ic(SICON[s.id])+'</span><span class="ct">'+s.n+'</span></div><div class="nm">'+SNAME[s.id]+'</div><div class="val">'+money(sumV(items),true)+'</div></button>'}).join('')+'</div></div>'+
    marketingHtml()+
    '<div class="trio">'+
      '<div class="card"><div class="card-head"><h3>Follow-ups due</h3><span class="sp hint">'+dueList.length+' waiting</span></div>'+
-       (dueList.length?dueList.slice(0,6).map(l=>{const d=dueInfo(l,true);return '<div class="li" data-open="'+esc(l.id)+'">'+avatar(l.name)+'<div class="body"><div class="t">'+esc(l.name)+'</div><div class="s">'+esc([l.project,l.location].filter(Boolean).join(' · '))+'</div></div><div class="r"><span class="due '+d.cls+'">'+ic('calendar','sm')+esc(d.text)+'</span>'+(l.phone?'<div><a class="due" href="tel:'+esc(l.phone.replace(/\s+/g,''))+'">'+ic('phone','sm')+esc(l.phone)+'</a></div>':'')+'</div></div>'}).join(''):'<div class="empty">'+ic('check')+'<b>All caught up</b>No follow-ups are due.</div>')+
+       (dueList.length?dueList.slice(0,6).map(l=>{const d=dueInfo(l,true);return '<div class="li" data-open="'+esc(l.id)+'">'+avatar(l.name)+'<div class="body"><div class="t">'+esc(l.name)+'</div><div class="s">'+esc([l.project,l.usState].filter(Boolean).join(' · '))+'</div></div><div class="r"><span class="due '+d.cls+'">'+ic('calendar','sm')+esc(d.text)+'</span>'+(l.phone?'<div><a class="due" href="tel:'+esc(l.phone.replace(/\s+/g,''))+'">'+ic('phone','sm')+esc(l.phone)+'</a></div>':'')+'</div></div>'}).join(''):'<div class="empty">'+ic('check')+'<b>All caught up</b>No follow-ups are due.</div>')+
      '</div>'+
      '<div class="card"><div class="card-head"><h3>Top opportunities</h3><span class="sp hint">By value, open leads</span></div>'+
-       (top.length?top.map(l=>'<div class="li" data-open="'+esc(l.id)+'">'+avatar(l.name)+'<div class="body"><div class="t">'+esc(l.name)+'</div><div class="s">'+esc(l.project||'')+'</div></div><div class="r"><b>'+money(l.value,true)+'</b><div>'+stageChip(l.stage)+'</div></div></div>').join(''):'<div class="empty"><b>No open leads</b>Add a lead to see it here.</div>')+
+       (top.length?top.map(l=>'<div class="li" data-open="'+esc(l.id)+'">'+avatar(l.name)+'<div class="body"><div class="t">'+esc(l.name)+'</div><div class="s">'+esc(l.project||'')+'</div></div><div class="r"><b>'+money(l.value,true)+'</b><div>'+stageChipL(l)+'</div></div></div>').join(''):'<div class="empty"><b>No open leads</b>Add a lead to see it here.</div>')+
      '</div>'+
      '<div class="card feed"><div class="card-head"><h3>Recent activity</h3></div>'+
        (feed.length?feed.slice(0,7).map(f=>'<div class="li" data-open="'+esc(f.id)+'"><span class="dot"></span><div class="body" style="white-space:normal"><div class="t" style="white-space:normal">'+esc(f.name)+'</div><div class="s" style="white-space:normal">'+esc(f.text)+'</div></div><div class="r s">'+ago(f.t)+'</div></div>').join(''):'<div class="empty"><b>No activity yet</b>Notes and stage changes appear here.</div>')+
@@ -751,7 +760,8 @@ function renderDashboard(){
 
 /* ---------- leads ---------- */
 function stageOptions(sel){return STAGES.map(s=>'<option value="'+s.id+'"'+(s.id===sel?' selected':'')+'>'+s.name+'</option>').join('')}
-function stageSelect(l){return '<span class="stagewrap" style="--sc:var(--c-'+l.stage+')">'+ic(SICON[l.stage])+'<select class="stagesel" data-move="'+esc(l.id)+'" aria-label="Stage for '+esc(l.name)+'">'+stageOptions(l.stage)+'</select></span>'}
+function stageChipL(l){const k=keyOf(l);return l.stage==='bid'?'<span class="chip" style="--sc:var(--c-'+k+')">'+ic(SICON[k])+'Bid · '+esc(SUBS.find(x=>x.id===k).name)+'</span>':stageChip(k)}
+function stageSelect(l){const k=keyOf(l);return '<span class="stagewrap" style="--sc:var(--c-'+k+')">'+ic(SICON[k])+'<select class="stagesel" data-move="'+esc(l.id)+'" aria-label="Stage for '+esc(l.name)+'">'+stageOptions(k)+'</select></span>'}
 function ownerHtml(l){const n=ownerName(l);return n?'<span class="owner">'+avatar(n,'xs')+esc(n)+'</span>':'<span class="owner none">Unassigned</span>'}
 function ownerFilter(){
   if(!isAdmin()||IN_CLAUDE)return '';
@@ -764,37 +774,33 @@ function regionFilter(){
   return '<select id="fregion" aria-label="Filter by state"><option value="all">All states</option><option value="none"'+(state.region==='none'?' selected':'')+'>No state</option>'+
     used.map(n=>'<option value="'+esc(n)+'"'+(state.region===n?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select>';
 }
-function bidFilter(){
-  const o=[['all','All statuses'],['review','Under Review'],['bid','Bid (all)']].concat(BIDSUBS.map(b=>['bid:'+b.id,'Bid · '+b.name]),[['nobid','No Bid'],['none','No status']]);
-  return '<select id="fbid" aria-label="Filter by status">'+o.map(x=>'<option value="'+x[0]+'"'+(state.bid===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>';
-}
 function renderLeadsView(){
   $('#view').innerHTML=
   '<div class="toolbar">'+
-    '<div class="search">'+ic('search')+'<input type="search" id="q" placeholder="Search name, company, phone, location" value="'+esc(state.q)+'" aria-label="Search leads"></div>'+
-    '<select id="fstage" aria-label="Filter by stage"><option value="all">All stages</option><option value="open"'+(state.stage==='open'?' selected':'')+'>Open leads</option>'+STAGES.map(s=>'<option value="'+s.id+'"'+(state.stage===s.id?' selected':'')+'>'+s.name+'</option>').join('')+'</select>'+
-    '<select id="fsource" aria-label="Filter by source"><option value="all">All sources</option>'+SOURCES.map(s=>'<option'+(state.source===s?' selected':'')+'>'+s+'</option>').join('')+'</select>'+bidFilter()+regionFilter()+ownerFilter()+
+    '<div class="search">'+ic('search')+'<input type="search" id="q" placeholder="Search name, company, phone, state" value="'+esc(state.q)+'" aria-label="Search leads"></div>'+
+    '<select id="fstage" aria-label="Filter by stage"><option value="all">All stages</option><option value="open"'+(state.stage==='open'?' selected':'')+'>Open leads</option>'+
+      [['review','Under Review'],['bid','Bid (all)'],['progress','↳ Bid · In Progress'],['signed','↳ Bid · Signed'],['closed','↳ Bid · Closed'],['nobid','No Bid']].map(o=>'<option value="'+o[0]+'"'+(state.stage===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'+
+    '<select id="fsource" aria-label="Filter by source"><option value="all">All sources</option>'+SOURCES.map(s=>'<option'+(state.source===s?' selected':'')+'>'+s+'</option>').join('')+'</select>'+regionFilter()+ownerFilter()+
     '<select id="fsort" aria-label="Sort leads">'+[['newest','Newest first'],['value','Highest value'],['followup','Follow-up soonest'],['name','Name A–Z']].map(o=>'<option value="'+o[0]+'"'+(state.sort===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'+
     (state.due?'<button class="btn small" id="cleardue">Follow-ups due · clear</button>':'')+
     (state.owner!=='all'?'<button class="btn small" id="clearowner">'+esc(state.owner==='none'?'Unassigned':state.owner)+' · clear</button>':'')+
     '<span class="count" id="cnt"></span></div>'+
-  '<div class="tablewrap"><table><thead><tr><th>Lead</th><th>State</th><th>Project</th><th>Stage</th><th>Status</th><th class="num">Value</th><th>Follow-up</th><th>Source</th><th>Assigned to</th></tr></thead><tbody id="tbody"></tbody></table></div>';
+  '<div class="tablewrap"><table><thead><tr><th>Lead</th><th>State</th><th>Project</th><th>Stage</th><th class="num">Value</th><th>Follow-up</th><th>Source</th><th>Assigned to</th></tr></thead><tbody id="tbody"></tbody></table></div>';
   updateLeadsList();
 }
 function updateLeadsList(){
   const r=filtered();
   $('#cnt').textContent=r.length+' of '+state.leads.length+' leads';
-  if(state.loading){$('#tbody').innerHTML='<tr><td colspan="9"><div class="empty">Loading leads…</div></td></tr>';return}
+  if(state.loading){$('#tbody').innerHTML='<tr><td colspan="8"><div class="empty">Loading leads…</div></td></tr>';return}
   if(!r.length){
-    $('#tbody').innerHTML='<tr><td colspan="9"><div class="empty"><b>'+(state.leads.length?'No leads match these filters':'No leads yet')+'</b>'+(state.leads.length?'Clear the search or filters to see more.':'Select Add lead to enter your first enquiry.')+'</div></td></tr>';return;
+    $('#tbody').innerHTML='<tr><td colspan="8"><div class="empty"><b>'+(state.leads.length?'No leads match these filters':'No leads yet')+'</b>'+(state.leads.length?'Clear the search or filters to see more.':'Select Add lead to enter your first enquiry.')+'</div></td></tr>';return;
   }
   $('#tbody').innerHTML=r.map(l=>{
     const d=dueInfo(l);
     return '<tr data-id="'+esc(l.id)+'"><td><div class="who">'+avatar(l.name)+'<div><div class="nm2">'+esc(l.name)+'</div><div class="sub">'+esc(l.company||l.phone||'')+'</div></div></div></td>'+
-      '<td>'+stateHtml(l)+(l.location?'<div class="sub">'+esc(l.location)+'</div>':'')+'</td>'+
+      '<td>'+stateHtml(l)+'</td>'+
       '<td>'+esc(l.project||'—')+(l.projectUrl?'<div>'+linkHtml(l,'Open link')+'</div>':'')+'</td>'+
       '<td>'+stageSelect(l)+'</td>'+
-      '<td>'+bidHtml(l)+'</td>'+
       '<td class="num">'+money(l.value)+'</td>'+
       '<td><span class="due '+d.cls+'">'+(l.followUp&&isOpen(l)?ic('calendar','sm'):'')+esc(d.text)+'</span></td>'+
       '<td>'+esc(l.source||'—')+'</td>'+
@@ -804,7 +810,7 @@ function updateLeadsList(){
 /* ---------- pipeline ---------- */
 function renderPipeline(){
   const by={};STAGES.forEach(s=>by[s.id]=[]);
-  state.leads.forEach(l=>(by[l.stage]||by.new).push(l));
+  state.leads.forEach(l=>by[keyOf(l)].push(l));
   STAGES.forEach(s=>by[s.id].sort((a,b)=>(b.updated||0)-(a.updated||0)));
   $('#view').innerHTML='<div class="board">'+STAGES.map(s=>{
     const items=by[s.id];
@@ -814,12 +820,11 @@ function renderPipeline(){
         const d=dueInfo(l,true);
         return '<div class="card2" draggable="true" tabindex="0" role="button" data-id="'+esc(l.id)+'">'+
           '<div class="top">'+avatar(l.name,'sm')+'<div style="min-width:0"><div class="t">'+esc(l.name)+'</div><div class="sub">'+esc([l.company,l.project].filter(Boolean).join(' · '))+'</div></div></div>'+
-          '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+(l.usState?stateHtml(l):'')+(l.bidStatus?bidHtml(l):'')+'</div>'+
-          (l.location?'<div class="sub" style="margin-top:6px;display:flex;gap:5px;align-items:center">'+esc(l.location)+'</div>':'')+
+          (l.usState?'<div style="margin-top:8px">'+stateHtml(l)+'</div>':'')+
           (l.projectUrl?'<div style="margin-top:6px">'+linkHtml(l)+'</div>':'')+
           '<div class="row"><span class="v">'+money(l.value)+'</span>'+(l.followUp&&isOpen(l)?'<span class="due '+d.cls+'">'+ic('calendar','sm')+esc(d.text)+'</span>':'')+'</div>'+
           (isAdmin()&&!IN_CLAUDE?'<div class="assignee">'+ownerHtml(l)+'</div>':'')+
-          '<select class="mv" data-move="'+esc(l.id)+'" aria-label="Move '+esc(l.name)+' to stage">'+stageOptions(l.stage)+'</select></div>'}).join(''):'<div class="dropnote">'+(state.loading?'Loading…':'Drop a lead here')+'</div>')+'</div></section>'}).join('')+'</div>';
+          '<select class="mv" data-move="'+esc(l.id)+'" aria-label="Move '+esc(l.name)+' to stage">'+stageOptions(keyOf(l))+'</select></div>'}).join(''):'<div class="dropnote">'+(state.loading?'Loading…':'Drop a lead here')+'</div>')+'</div></section>'}).join('')+'</div>';
 }
 
 /* ---------- analytics ---------- */
@@ -831,51 +836,49 @@ function renderAnalytics(){
   const L=state.leads;
   if(!L.length){$('#view').innerHTML='<div class="card"><div class="empty"><b>No data yet</b>Add leads and move them through the pipeline to see analytics.</div></div>';return}
   const open=L.filter(isOpen);
-  const won=L.filter(l=>l.stage==='won'),lost=L.filter(l=>l.stage==='lost');
+  const won=L.filter(isWon),lost=L.filter(isLost);
   const pipe=sumV(open);
-  const weighted=open.reduce((x,l)=>x+(+l.value||0)*STAGES[IDX[l.stage]].p,0);
+  const weighted=open.reduce((x,l)=>x+(+l.value||0)*STAGES[IDX[keyOf(l)]].p,0);
   const closed=won.length+lost.length;
   const wr=closed?Math.round(won.length/closed*100):null;
   const avg=won.length?sumV(won)/won.length:0;
   const now=new Date();const mk=d=>d.getFullYear()+'-'+pad(d.getMonth()+1);
   const thisM=L.filter(l=>l.created&&mk(new Date(l.created))===mk(now)).length;
-  const fun=PATH.map((id,i)=>({s:STAGES[IDX[id]],n:L.filter(l=>reached(l)>=i).length}));
-  const funRows=fun.map((f,i)=>({l:f.s.name,v:f.n,t:String(f.n),s:i&&fun[i-1].n?Math.round(f.n/fun[i-1].n*100)+'%':'',c:'var(--c-'+f.s.id+')'}));
+  const funRows=[{l:'All leads',v:L.length,c:'var(--c-nobid)'},{l:'Bid',v:L.filter(l=>l.stage==='bid').length,c:'var(--c-progress)'},{l:'Signed',v:won.length,c:'var(--c-signed)'}]
+    .map((r,i,a)=>Object.assign(r,{t:String(r.v),s:i&&a[i-1].v?Math.round(r.v/a[i-1].v*100)+'%':''}));
+  const stageRows=STAGES.map(st=>{const a=L.filter(l=>keyOf(l)===st.id);return {l:st.name,v:a.length,t:String(a.length),s:money(sumV(a),true),c:'var(--c-'+st.id+')'}});
   const srcs=[...new Set(L.map(l=>l.source||'Unknown'))].map(s=>{
-    const a=L.filter(l=>(l.source||'Unknown')===s);const w=a.filter(l=>l.stage==='won').length;const c=a.filter(l=>l.stage==='won'||l.stage==='lost').length;
-    return {l:s,v:a.length,t:String(a.length),s:c?Math.round(w/c*100)+'% won':'no closed'}}).sort((a,b)=>b.v-a.v);
+    const a=L.filter(l=>(l.source||'Unknown')===s);const w=a.filter(isWon).length;const c=a.filter(l=>isWon(l)||isLost(l)).length;
+    return {l:s,v:a.length,t:String(a.length),s:c?Math.round(w/c*100)+'% signed':'none decided'}}).sort((a,b)=>b.v-a.v);
   const pts=[...new Set(L.map(l=>l.project||'Other'))].map(p=>{
-    const a=L.filter(l=>(l.project||'Other')===p&&(isOpen(l)||l.stage==='won'));
+    const a=L.filter(l=>(l.project||'Other')===p&&(isOpen(l)||isWon(l)));
     return {l:p,v:sumV(a),t:money(sumV(a),true),s:a.length+' lead'+(a.length===1?'':'s')}}).sort((a,b)=>b.v-a.v);
   const months=[];for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);months.push({k:mk(d),l:d.toLocaleDateString('en-GB',{month:'short'}),n:0})}
   L.forEach(l=>{if(!l.created)return;const m=months.find(x=>x.k===mk(new Date(l.created)));if(m)m.n++});
   const mmax=Math.max(1,...months.map(m=>m.n));
-  const bidRows=BIDS.map(b=>({l:b.name,v:L.filter(l=>l.bidStatus===b.id).length,c:'var(--c-'+({review:'proposal',bid:'contacted',nobid:'notqualified'})[b.id]+')'}))
-    .concat(BIDSUBS.map(b=>({l:'↳ '+b.name,v:L.filter(l=>l.bidStatus==='bid'&&l.bidSub===b.id).length,c:'var(--c-'+({progress:'contacted',signed:'won',lost:'lost'})[b.id]+')'})))
-    .concat([{l:'Not set',v:L.filter(l=>!l.bidStatus).length,c:'var(--line)'}]).map(r=>Object.assign(r,{t:String(r.v)}));
   const stRows=[...new Set(L.map(l=>l.usState||'No state'))].map(n=>{const a=L.filter(l=>(l.usState||'No state')===n);return {l:n,v:a.length,t:String(a.length),s:money(sumV(a.filter(isOpen)),true)+' open'}}).sort((a,b)=>b.v-a.v);
   $('#view').innerHTML=
   '<div class="kpis">'+
     kpi('dollar','var(--c-contacted)','Open pipeline',money(pipe,true),open.length+' open leads')+
     kpi('trend','var(--c-qualified)','Weighted forecast',money(weighted,true),'Value × stage odds')+
-    kpi('percent','var(--c-won)','Win rate',wr==null?'—':wr+'%',won.length+' won, '+lost.length+' lost')+
-    kpi('briefcase','var(--c-proposal)','Average won job',won.length?money(avg,true):'—',money(sumV(won),true)+' won in total')+
+    kpi('percent','var(--c-won)','Win rate',wr==null?'—':wr+'%',won.length+' signed, '+lost.length+' closed')+
+    kpi('briefcase','var(--c-proposal)','Average signed job',won.length?money(avg,true):'—',money(sumV(won),true)+' signed in total')+
     kpi('sparkles','var(--c-negotiation)','New leads this month',thisM,dueCount()+' follow-ups due')+
   '</div>'+
   '<div class="grid2">'+
-    '<div class="card"><h3>Conversion funnel</h3><p class="hint" style="margin-bottom:14px">Leads that reached each stage, with the share that moved on from the stage before.</p>'+bars(funRows)+'</div>'+
+    '<div class="card"><h3>Stages</h3><p class="hint" style="margin-bottom:14px">How many leads are at each stage, with their total value.</p>'+bars(stageRows)+'</div>'+
+    '<div class="card"><h3>Conversion</h3><p class="hint" style="margin-bottom:14px">From all leads to Bid to Signed, with the share that moved on from the step before.</p>'+bars(funRows)+'</div>'+
     '<div class="card"><h3>Leads per month</h3><p class="hint" style="margin-bottom:6px">Last six months by date added.</p><div class="cols">'+months.map(m=>'<div class="cc"><b>'+m.n+'</b><i style="height:'+Math.max(2,m.n/mmax*78)+'%"></i><span>'+m.l+'</span></div>').join('')+'</div></div>'+
     '<div class="card"><h3>Lead sources</h3><p class="hint" style="margin-bottom:14px">Where enquiries come from and how often they close.</p>'+bars(srcs)+'</div>'+
-    '<div class="card"><h3>Status</h3><p class="hint" style="margin-bottom:14px">Bid decisions, with the Bid sub-statuses underneath.</p>'+bars(bidRows)+'</div>'+
     '<div class="card"><h3>Leads by state</h3><p class="hint" style="margin-bottom:14px">How leads are spread across states, with their open value.</p>'+bars(stRows,'var(--c-qualified)')+'</div>'+
-    '<div class="card"><h3>Value by project type</h3><p class="hint" style="margin-bottom:14px">Open and won value. Lost, not qualified and on-hold leads are excluded.</p>'+bars(pts,'var(--c-contacted)')+
+    '<div class="card"><h3>Value by project type</h3><p class="hint" style="margin-bottom:14px">Open and signed value. Closed and No Bid leads are excluded.</p>'+bars(pts,'var(--c-contacted)')+
       '<div class="note">Stage odds used for the forecast: '+OPEN.map(id=>SNAME[id]+' '+Math.round(STAGES[IDX[id]].p*100)+'%').join(', ')+'.</div></div>'+
   '</div>';
 }
 
 /* ---------- team (admin only) ---------- */
 function teamStats(list){
-  const open=list.filter(isOpen),won=list.filter(l=>l.stage==='won'),lost=list.filter(l=>l.stage==='lost');
+  const open=list.filter(isOpen),won=list.filter(isWon),lost=list.filter(isLost);
   const closed=won.length+lost.length;
   return {n:list.length,open:open.length,openV:sumV(open),won:won.length,wonV:sumV(won),
     wr:closed?Math.round(won.length/closed*100)+'%':'—',
@@ -952,7 +955,7 @@ function setView(v){state.view=v;renderAll();window.scrollTo(0,0)}
 function openDrawer(id){
   const l=id?state.leads.find(x=>x.id===id):null;
   state.editing=id||'new';state.armed=null;
-  const v=l||{name:'',company:'',phone:'',email:'',project:PROJECTS[0],location:'',usState:'',projectUrl:'',bidStatus:'',bidSub:'',value:'',source:SOURCES[0],stage:'new',followUp:'',notes:''};
+  const v=l||{name:'',company:'',phone:'',email:'',project:PROJECTS[0],usState:'',projectUrl:'',bidSub:'',value:'',source:SOURCES[0],stage:'review',followUp:'',notes:''};
   const mailOwner=l&&ownerName(l)&&isAdmin()?assignMailto(l):'';
   const quick=l&&(l.phone||l.email||mailOwner||l.projectUrl)?'<div class="quick">'+(l.phone?'<a class="btn small" href="tel:'+esc(l.phone.replace(/\s+/g,''))+'">'+ic('phone','sm')+'Call</a>':'')+(l.email?'<a class="btn small" href="mailto:'+esc(l.email)+'">'+ic('mail','sm')+'Email</a>':'')+
     (l.projectUrl?'<a class="btn small" href="'+esc(safeUrl(l.projectUrl))+'" target="_blank" rel="noopener noreferrer">'+ic('link','sm')+'Open project link</a>':'')+
@@ -964,7 +967,7 @@ function openDrawer(id){
     :'<label class="full">Assigned to<input type="text" value="'+esc(l?ownerName(l)||actor():actor())+'" disabled></label>';
   $('#drawer').innerHTML=
     '<div class="dh">'+(l?avatar(l.name,'lg'):'<span class="chip-ic" style="--kc:var(--gold)">'+ic('plus','lg')+'</span>')+
-      '<div style="min-width:0"><h2 id="dtitle">'+(l?esc(l.name):'Add lead')+'</h2>'+(l?'<div class="tags">'+stageChip(l.stage)+(l.usState?stateHtml(l):'')+(l.bidStatus?bidHtml(l):'')+'</div>':'')+'</div>'+
+      '<div style="min-width:0"><h2 id="dtitle">'+(l?esc(l.name):'Add lead')+'</h2>'+(l?'<div class="tags">'+stageChipL(l)+(l.usState?stateHtml(l):'')+'</div>':'')+'</div>'+
       '<button class="x-btn" data-act="close" aria-label="Close">'+ic('x')+'</button></div>'+quick+
     '<div class="form">'+
       '<label class="full">Name<input type="text" id="f_name" value="'+esc(v.name)+'" placeholder="Client or contact name"></label>'+
@@ -973,15 +976,13 @@ function openDrawer(id){
       '<label class="full">Email<input type="email" id="f_email" value="'+esc(v.email)+'"></label>'+
       '<label>Project type<select id="f_project">'+PROJECTS.map(p=>'<option'+(p===v.project?' selected':'')+'>'+p+'</option>').join('')+'</select></label>'+
       '<label>State<input type="text" id="f_state" list="us_states" value="'+esc(v.usState||'')+'" placeholder="e.g. Texas" autocomplete="off"><datalist id="us_states">'+US_STATES.map(x=>'<option value="'+x+'">').join('')+'</datalist></label>'+
-      '<label>Location<input type="text" id="f_location" value="'+esc(v.location)+'" placeholder="City or address"></label>'+
       '<label class="full">Project link<input type="url" id="f_url" value="'+esc(v.projectUrl||'')+'" placeholder="https://…"></label>'+
       '<label>Estimated value<input type="number" id="f_value" min="0" step="any" value="'+esc(v.value)+'"></label>'+
       '<label>Source<select id="f_source">'+SOURCES.map(p=>'<option'+(p===v.source?' selected':'')+'>'+p+'</option>').join('')+'</select></label>'+
-      '<label>Status<select id="f_bid"><option value="">— Not set</option>'+BIDS.map(b=>'<option value="'+b.id+'"'+(b.id===v.bidStatus?' selected':'')+'>'+b.name+'</option>').join('')+'</select></label>'+
-      '<label id="f_bidsub_wrap"'+(v.bidStatus==='bid'?'':' hidden')+'>Bid status<select id="f_bidsub"><option value="">— Not set</option>'+BIDSUBS.map(b=>'<option value="'+b.id+'"'+(b.id===v.bidSub?' selected':'')+'>'+b.name+'</option>').join('')+'</select></label>'+
-      '<label>Stage<select id="f_stage">'+stageOptions(v.stage)+'</select></label>'+
+      '<label>Stage<select id="f_stage">'+MAIN.map(m=>'<option value="'+m.id+'"'+(m.id===v.stage?' selected':'')+'>'+m.name+'</option>').join('')+'</select></label>'+
+      '<label id="f_bidsub_wrap"'+(v.stage==='bid'?'':' hidden')+'>Bid status<select id="f_bidsub">'+SUBS.map(b=>'<option value="'+b.id+'"'+(b.id===(v.bidSub||'progress')?' selected':'')+'>'+b.name+'</option>').join('')+'</select></label>'+
       '<label>Next follow-up<input type="date" id="f_follow" value="'+esc(v.followUp)+'"></label>'+ownerField+
-      '<label class="full">Notes<textarea id="f_notes">'+esc(v.notes)+'</textarea></label></div>'+
+      '<label class="full">Project description<textarea id="f_notes" placeholder="Scope, size, requirements…">'+esc(v.notes)+'</textarea></label></div>'+
     '<div class="actions"><button class="btn primary" data-act="save">'+(l?'Save changes':'Add lead')+'</button><button class="btn" data-act="close">Cancel</button>'+
       (l&&isAdmin()?'<button class="btn danger sp" data-act="delete">Delete lead</button>':'')+'</div>'+
     (l?'<div class="log"><h3>Activity</h3><div class="addnote"><input type="text" id="f_note" placeholder="Log a call, visit or quote"><button class="btn" data-act="note">Add note</button></div><ul id="loglist">'+logHtml(l)+'</ul></div>':'');
@@ -998,14 +999,13 @@ async function saveDrawer(){
   if(!name){toast('Enter a name for this lead.');$('#f_name').focus();return}
   const base=state.editing!=='new'?state.leads.find(x=>x.id===state.editing):null;
   const stage=$('#f_stage').value;
-  const lead=Object.assign({},base||{id:newId(),created:Date.now(),activity:[{t:Date.now(),text:'Lead created',by:actor()}],maxStage:'new'},{
+  const lead=Object.assign({},base||{id:newId(),created:Date.now(),activity:[{t:Date.now(),text:'Lead created',by:actor()}]},{
     name,company:$('#f_company').value.trim(),phone:$('#f_phone').value.trim(),email:$('#f_email').value.trim(),
-    project:$('#f_project').value,location:$('#f_location').value.trim(),value:parseFloat($('#f_value').value)||0,
+    project:$('#f_project').value,value:parseFloat($('#f_value').value)||0,
     source:$('#f_source').value,followUp:$('#f_follow').value,notes:$('#f_notes').value.trim(),stage,updated:Date.now(),
-    usState:$('#f_state').value.trim(),projectUrl:safeUrl($('#f_url').value),bidStatus:$('#f_bid').value,bidSub:$('#f_bid').value==='bid'?$('#f_bidsub').value:''});
-  if(base&&bidText(base)!==bidText(lead))lead.activity=[{t:Date.now(),text:'Status: '+(bidText(base)||'not set')+' → '+(bidText(lead)||'not set'),by:actor()}].concat(lead.activity||base.activity||[]);
-  if(base&&base.stage!==stage){
-    lead.activity=[{t:Date.now(),text:'Moved from '+SNAME[base.stage]+' to '+SNAME[stage],by:actor()}].concat(lead.activity||[]);
+    usState:$('#f_state').value.trim(),projectUrl:safeUrl($('#f_url').value),bidSub:stage==='bid'?($('#f_bidsub').value||'progress'):''});
+  if(base&&keyOf(base)!==keyOf(lead)){
+    lead.activity=[{t:Date.now(),text:'Moved from '+SNAME[keyOf(base)]+' to '+SNAME[keyOf(lead)],by:actor()}].concat(lead.activity||[]);
   }
   let assignedNow=false;
   const ow=$('#f_owner');
@@ -1021,9 +1021,6 @@ async function saveDrawer(){
   }else if(!base&&!IN_CLAUDE&&state.me&&!isAdmin()){
     lead.assignedTo=state.me.email;lead.assignedName=state.me.name;
   }
-  let ms=lead.maxStage||'new';
-  if(RANK[stage]!=null&&RANK[stage]>(RANK[ms]||0))ms=stage;
-  lead.maxStage=ms;
   try{await saveLead(lead);closeDrawer();
     if(assignedNow){const mt=assignMailto(lead);if(mt)toast((base?'Saved':'Lead added')+' · assigned to '+ownerName(lead),mt,'Email them');else toast((base?'Saved':'Lead added')+' · assigned to '+ownerName(lead))}
     else toast(base?'Saved':'Lead added');
@@ -1040,9 +1037,11 @@ async function addNote(){
 
 /* ---------- export ---------- */
 async function exportCsv(){
-  const cols=['name','company','phone','email','project','projectUrl','usState','location','value','source','stage','bidStatus','bidSub','followUp','assignedName','assignedTo','notes'];
+  const cols=['name','company','phone','email','project','projectUrl','usState','value','source','stage','followUp','assignedName','assignedTo','notes'];
+  const head={stage:'Stage',notes:'Project description',usState:'State',projectUrl:'Project link',assignedName:'Assigned to',assignedTo:'Assigned email',followUp:'Follow-up'};
   const cell=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-  const text='\ufeff'+[cols.join(',')].concat(state.leads.map(l=>cols.map(c=>cell(l[c])).join(','))).join('\r\n');
+  const val=(l,c)=>c==='stage'?SNAME[keyOf(l)]:l[c];
+  const text='\ufeff'+[cols.map(c=>head[c]||c.charAt(0).toUpperCase()+c.slice(1)).join(',')].concat(state.leads.map(l=>cols.map(c=>cell(val(l,c))).join(','))).join('\r\n');
   const filename='pearls-leads-'+today()+'.csv';
   if(IN_CLAUDE){
     if(!downloads)return;
@@ -1107,8 +1106,7 @@ document.addEventListener('change',e=>{
   if(t.id==='fsource'){state.source=t.value;renderAll()}
   if(t.id==='fowner'){state.owner=t.value;renderAll()}
   if(t.id==='fregion'){state.region=t.value;renderAll()}
-  if(t.id==='fbid'){state.bid=t.value;renderAll()}
-  if(t.id==='f_bid'){const w=$('#f_bidsub_wrap');if(w)w.hidden=t.value!=='bid'}
+  if(t.id==='f_stage'){const w=$('#f_bidsub_wrap');if(w)w.hidden=t.value!=='bid'}
   if(t.id==='fsort'){state.sort=t.value;updateLeadsList()}
 });
 document.addEventListener('input',e=>{if(e.target.id==='q'){state.q=e.target.value;updateLeadsList()}});
