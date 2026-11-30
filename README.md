@@ -15,10 +15,17 @@ Environment variables (Vercel > Project > Settings > Environment Variables):
 - Business development team: each person signs in with their own email and password.
   They see and edit only the leads assigned to them. Leads they add are assigned to them.
 
+## Lead fields
+- Project link: a clickable link on the lead (table, pipeline card and lead panel).
+- State: the US state the lead is in, shown as a badge. Filter leads by state; Analytics shows leads by state.
+- Status: Under Review, Bid or No Bid. A "Bid" lead also has a bid status: In Progress, Signed or Closed Lost.
+  Filter by status; Analytics shows the breakdown. This is separate from the pipeline stage.
+
 ## Team and assigning leads
-- Team page (admin only): add a person with name, email and password. Edit renames them or resets the password.
-  Removing a person moves their leads back to Unassigned.
-- Open a lead and choose "Assigned to". After saving, select "Email them" to open a ready email with the lead details.
+- Leads can only be assigned to Awad, Valeria and Joe (Yassin). The list is ASSIGNEES at the top of api/leads.js.
+- Team page (admin only): optionally create a login (email + password) for each of them, reset passwords, or remove a login.
+  Removing a login keeps their leads assigned to them.
+- Open a lead and choose "Assigned to". If the person has a login, select "Email them" after saving to open a ready email with the lead details.
 - The Team page shows each person's leads, open value, wins, win rate and overdue follow-ups. Select a row to see their leads.
 - Every activity entry records who did it.
 
