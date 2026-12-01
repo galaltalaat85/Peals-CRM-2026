@@ -15,30 +15,50 @@ const DB_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL
 const DB_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const LEADS = 'pears:leads';
 // The only people leads can be assigned to. Each can optionally get a login on the Team page.
-const ASSIGNEES = ['Awaad', 'Valeria', 'Joe (Yassin)'];
+const ASSIGNEES = ['Awaad', 'Valeria', 'Yassin'];
 // Old spellings that were renamed. Stored names are updated in place (same email, same leads).
-const RENAMED = { awad: 'Awaad' };
+const RENAMED = { awad: 'Awaad', 'joe (yassin)': 'Yassin' };
 const fixName = n => (n && RENAMED[String(n).trim().toLowerCase()]) || n;
+// Any spelling that contains one of these words belongs to that team member (e.g. "Valeria Gomez", "Joe").
+const ALIASES = { awad: 'Awaad', awaad: 'Awaad', valeria: 'Valeria', yassin: 'Yassin', joe: 'Yassin' };
+function canonical(n) {
+  if (!n) return n;
+  const f = fixName(n);
+  if (ASSIGNEES.includes(f)) return f;
+  for (const t of String(n).toLowerCase().replace(/[()]/g, ' ').split(/\s+/)) if (ALIASES[t]) return ALIASES[t];
+  return n;
+}
 
 // One pass that rewrites renamed people in the database, so logins and leads stay linked.
 async function applyRenames() {
   const users = parseHash(await redis(['HGETALL', USERS]));
   for (const u of users) {
-    if (fixName(u.name) !== u.name) { u.name = fixName(u.name); await redis(['HSET', USERS, u.email, JSON.stringify(u)]); }
+    const c = canonical(u.name);
+    if (c !== u.name && !users.some(x => x !== u && x.name === c)) { u.name = c; await redis(['HSET', USERS, u.email, JSON.stringify(u)]); }
   }
   const leads = parseHash(await redis(['HGETALL', LEADS]));
   const oldNames = Object.keys(RENAMED);
   for (const l of leads) {
     let changed = false;
-    if (l.assignedName && fixName(l.assignedName) !== l.assignedName) { l.assignedName = fixName(l.assignedName); changed = true; }
+    if (l.assignedName && canonical(l.assignedName) !== l.assignedName) { l.assignedName = canonical(l.assignedName); changed = true; }
     if (l.assignedBy && fixName(l.assignedBy) !== l.assignedBy) { l.assignedBy = fixName(l.assignedBy); changed = true; }
     (Array.isArray(l.activity) ? l.activity : []).forEach(a => {
       if (a.by && fixName(a.by) !== a.by) { a.by = fixName(a.by); changed = true; }
       if (typeof a.text === 'string') {
-        const t = a.text.replace(/^(Assigned to )(\S+)$/i, (m, p, n) => oldNames.includes(n.toLowerCase()) ? p + RENAMED[n.toLowerCase()] : m);
+        const t = a.text.replace(/^(Assigned to )(.+)$/i, (m, p, n) => oldNames.includes(n.trim().toLowerCase()) ? p + RENAMED[n.trim().toLowerCase()] : m);
         if (t !== a.text) { a.text = t; changed = true; }
       }
     });
+    // Leads held by someone who is no longer on the team go back to Unassigned.
+    // The old assignment stays recorded in the activity log.
+    const byEmail = l.assignedTo ? users.find(u => u.email === String(l.assignedTo).toLowerCase()) : null;
+    const holder = canonical(l.assignedName || (byEmail ? byEmail.name : '') || '');
+    if ((holder || l.assignedTo) && !ASSIGNEES.includes(holder)) {
+      const was = holder || l.assignedTo;
+      l.activity = [{ t: Date.now(), text: 'Unassigned (' + was + ' is no longer on the team)', by: 'System' }].concat(Array.isArray(l.activity) ? l.activity : []);
+      l.assignedName = ''; l.assignedTo = ''; l.formerAssignee = was;
+      changed = true;
+    }
     if (changed) await redis(['HSET', LEADS, l.id, JSON.stringify(l)]);
   }
 }
@@ -100,7 +120,7 @@ function parseHash(flat) {
 async function getUser(email) {
   const raw = await redis(['HGET', USERS, email]);
   if (!raw) return null;
-  try { const u = JSON.parse(raw); u.name = fixName(u.name); return u; } catch (e) { return null; }
+  try { const u = JSON.parse(raw); u.name = canonical(u.name); return u; } catch (e) { return null; }
 }
 
 const ownsLead = (l, me) => normEmail(l.assignedTo) === me.email || (!!l.assignedName && l.assignedName === me.name);
