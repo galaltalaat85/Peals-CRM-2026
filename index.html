@@ -412,11 +412,11 @@ const ic=(n,c)=>'<svg class="ic '+(c||'')+'" viewBox="0 0 24 24" fill="none" str
 const MAIN=[{id:'review',name:'Under Review'},{id:'bid',name:'Bid'},{id:'nobid',name:'No Bid'}];
 const SUBS=[{id:'progress',name:'In Progress'},{id:'signed',name:'Signed'},{id:'closed',name:'Closed'}];
 const STAGES=[
-  {id:'review',name:'Under Review',p:.2,icon:'clock'},
-  {id:'progress',name:'Bid · In Progress',p:.5,icon:'activity'},
-  {id:'signed',name:'Bid · Signed',p:1,icon:'trophy'},
-  {id:'closed',name:'Bid · Closed',p:0,icon:'xcircle'},
-  {id:'nobid',name:'No Bid',p:0,icon:'userx'}
+  {id:'review',name:'Under Review',icon:'clock'},
+  {id:'progress',name:'Bid · In Progress',icon:'activity'},
+  {id:'signed',name:'Bid · Signed',icon:'trophy'},
+  {id:'closed',name:'Bid · Closed',icon:'xcircle'},
+  {id:'nobid',name:'No Bid',icon:'userx'}
 ];
 const OPEN=['review','progress'];
 const TILES=STAGES.map(s=>s.id);
@@ -447,10 +447,13 @@ function migrate(l){
 const PROJECTS=['New build','Renovation','Extension','Commercial fit-out','Roofing','External works','Other'];
 const SOURCES=['Referral','Website','Social media','Walk-in','Phone call','Bids','Repeat client'];
 /* Leads can only be assigned to these people (the server sends the same list). */
-let ASSIGNEES=['Awad','Valeria','Joe (Yassin)'];
+let ASSIGNEES=['Awaad','Valeria','Joe (Yassin)'];
+/* Renamed people (old spelling → new). The server also updates stored data. */
+const RENAMED={awad:'Awaad'};
+const fixName=n=>(n&&RENAMED[String(n).trim().toLowerCase()])||n;
 const US_STATES=['Alabama','Alaska','Arizona','Arkansas','California','Colorado','Connecticut','Delaware','District of Columbia','Florida','Georgia','Hawaii','Idaho','Illinois','Indiana','Iowa','Kansas','Kentucky','Louisiana','Maine','Maryland','Massachusetts','Michigan','Minnesota','Mississippi','Missouri','Montana','Nebraska','Nevada','New Hampshire','New Jersey','New Mexico','New York','North Carolina','North Dakota','Ohio','Oklahoma','Oregon','Pennsylvania','Rhode Island','South Carolina','South Dakota','Tennessee','Texas','Utah','Vermont','Virginia','Washington','West Virginia','Wisconsin','Wyoming'];
 /* Older leads were saved with source "Tender"; they now show as "Bids". */
-const fixSource=l=>{if(l&&l.source==='Tender')l.source='Bids';return migrate(l)};
+const fixSource=l=>{if(l&&l.source==='Tender')l.source='Bids';if(l&&l.assignedName)l.assignedName=fixName(l.assignedName);return migrate(l)};
 const NAV=[
   {id:'dashboard',name:'Dashboard',icon:'dashboard'},
   {id:'leads',name:'Leads',icon:'users',bd:'b-leads'},
@@ -522,7 +525,6 @@ function assignMailto(l){
   const lines=['Hi '+(nm.split(' ')[0]||'')+',','','A new lead has been assigned to you in Pearls CRM:','',
     'Lead: '+l.name,l.company?'Company: '+l.company:null,l.phone?'Phone: '+l.phone:null,l.email?'Email: '+l.email:null,
     'Project: '+(l.project||'—'),'State: '+(l.usState||'—'),l.projectUrl?'Project link: '+safeUrl(l.projectUrl):null,
-    l.value?'Estimated value: '+money(l.value):null,
     'Source: '+(l.source||'—'),'Stage: '+SNAME[keyOf(l)],l.followUp?'Next follow-up: '+fmtDate(l.followUp):null,
     l.notes?'Project description: '+l.notes:null,'','Open the CRM: '+location.origin+'/','','Thanks,',actor()].filter(x=>x!==null);
   return 'mailto:'+encodeURIComponent(to)+'?subject='+encodeURIComponent('New lead assigned: '+l.name)+'&body='+encodeURIComponent(lines.join('\n'));
@@ -537,7 +539,6 @@ const avatar=(n,c)=>'<span class="av '+(c||'')+'" style="--ac:'+avColor(n)+'">'+
 const stageChip=id=>'<span class="chip" style="--sc:var(--c-'+id+')">'+ic(SICON[id])+esc(SNAME[id]||id)+'</span>';
 const isOpen=l=>OPEN.includes(keyOf(l));
 const isWon=l=>keyOf(l)==='signed',isLost=l=>keyOf(l)==='closed';
-const sumV=a=>a.reduce((x,l)=>x+(+l.value||0),0);
 const dueCount=()=>state.leads.filter(l=>isOpen(l)&&l.followUp&&l.followUp<=today()).length;
 
 /* ---------- storage layer ---------- */
@@ -557,7 +558,8 @@ async function loadAll(){
   const d=await api('GET');
   state.leads=(d.leads||[]).map(fixSource);
   state.me=d.me||{role:'admin',name:'Admin',email:''};
-  state.team=d.team||[];
+  state.team=(d.team||[]).map(m=>Object.assign(m,{name:fixName(m.name)}));
+  if(d.me&&d.me.name)d.me.name=fixName(d.me.name);
   if(Array.isArray(d.assignees)&&d.assignees.length)ASSIGNEES=d.assignees;
   if(!isAdmin()&&(state.view==='team'))state.view='dashboard';
   if(d.settings&&d.settings.currency)state.currency=d.settings.currency;
@@ -632,7 +634,6 @@ function filtered(){
   });
   const s=state.sort;
   r.sort((a,b)=>
-    s==='value'?(b.value||0)-(a.value||0):
     s==='followup'?((a.followUp||'9999')>(b.followUp||'9999')?1:-1):
     s==='name'?String(a.name).localeCompare(String(b.name)):
     (b.created||0)-(a.created||0));
@@ -713,8 +714,6 @@ function renderDashboard(){
   const all=state.leads;
   const open=all.filter(isOpen);
   const won=all.filter(isWon),lost=all.filter(isLost);
-  const pipe=sumV(open);
-  const weighted=open.reduce((x,l)=>x+(+l.value||0)*STAGES[IDX[keyOf(l)]].p,0);
   const closed=won.length+lost.length;
   const wr=closed?Math.round(won.length/closed*100):null;
   const now=new Date();const mk=d=>d.getFullYear()+'-'+pad(d.getMonth()+1);
@@ -725,7 +724,7 @@ function renderDashboard(){
   if(lastM){const d=Math.round((thisM-lastM)/lastM*100);delta='<span class="'+(d>=0?'up':'down')+'">'+(d>=0?'▲ ':'▼ ')+Math.abs(d)+'%</span><span>vs last month</span>'}
   else if(thisM)delta='<span class="up">▲ New this month</span>';
   const dueList=open.filter(l=>l.followUp&&l.followUp<=today()).sort((a,b)=>a.followUp>b.followUp?1:-1);
-  const top=open.slice().sort((a,b)=>(b.value||0)-(a.value||0)).slice(0,5);
+  const top=open.slice().sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,5);
   const feed=[];all.forEach(l=>(l.activity||[]).forEach(a=>feed.push({t:a.t,text:a.text+(a.by?' · by '+a.by:''),name:l.name,id:l.id})));
   feed.sort((a,b)=>b.t-a.t);
   const total=all.length||1;
@@ -734,8 +733,7 @@ function renderDashboard(){
 
   $('#view').innerHTML='<div class="stack">'+
    '<div class="kpis">'+
-     kpi('dollar','var(--c-contacted)','Open pipeline',money(pipe,true),open.length+' open leads')+
-     kpi('trend','var(--c-qualified)','Weighted forecast',money(weighted,true),'Value × stage odds')+
+     kpi('users','var(--c-contacted)','Open leads',open.length,'Under Review + Bid · In Progress')+
      kpi('trophy','var(--c-won)','Win rate',wr==null?'—':wr+'%',won.length+' signed, '+lost.length+' closed')+
      kpi('sparkles','var(--c-negotiation)','New leads this month',thisM,delta)+
      kpi('clock',dueList.length?'var(--danger)':'var(--c-new)','Follow-ups due',dueList.length,dueList.length?'<button class="btn small" data-act="due">View leads</button>':'Nothing overdue')+
@@ -743,14 +741,14 @@ function renderDashboard(){
    '<div class="card"><div class="card-head"><div><h3>Pipeline at a glance</h3><p class="hint">Select a stage to see its leads.</p></div>'+(samples?'<button class="btn small sp" data-act="clearsample">'+(state.armed==='sample'?'Confirm: remove sample leads':'Remove sample leads')+'</button>':'')+'</div>'+
      '<div class="seg" role="img" aria-label="Lead distribution by stage">'+segs.filter(s=>s.n).map(s=>'<i title="'+SNAME[s.id]+': '+s.n+'" style="flex:'+s.n+';--sc:var(--c-'+s.id+')"></i>').join('')+'</div>'+
      '<div class="tiles">'+segs.map(s=>{const items=all.filter(l=>keyOf(l)===s.id);
-       return '<button class="tile" data-stage="'+s.id+'" style="--sc:var(--c-'+s.id+')"><div class="tp"><span class="chip-ic">'+ic(SICON[s.id])+'</span><span class="ct">'+s.n+'</span></div><div class="nm">'+SNAME[s.id]+'</div><div class="val">'+money(sumV(items),true)+'</div></button>'}).join('')+'</div></div>'+
+       return '<button class="tile" data-stage="'+s.id+'" style="--sc:var(--c-'+s.id+')"><div class="tp"><span class="chip-ic">'+ic(SICON[s.id])+'</span><span class="ct">'+s.n+'</span></div><div class="nm">'+SNAME[s.id]+'</div><div class="val">'+Math.round(items.length/total*100)+'% of leads</div></button>'}).join('')+'</div></div>'+
    marketingHtml()+
    '<div class="trio">'+
      '<div class="card"><div class="card-head"><h3>Follow-ups due</h3><span class="sp hint">'+dueList.length+' waiting</span></div>'+
        (dueList.length?dueList.slice(0,6).map(l=>{const d=dueInfo(l,true);return '<div class="li" data-open="'+esc(l.id)+'">'+avatar(l.name)+'<div class="body"><div class="t">'+esc(l.name)+'</div><div class="s">'+esc([l.project,l.usState].filter(Boolean).join(' · '))+'</div></div><div class="r"><span class="due '+d.cls+'">'+ic('calendar','sm')+esc(d.text)+'</span>'+(l.phone?'<div><a class="due" href="tel:'+esc(l.phone.replace(/\s+/g,''))+'">'+ic('phone','sm')+esc(l.phone)+'</a></div>':'')+'</div></div>'}).join(''):'<div class="empty">'+ic('check')+'<b>All caught up</b>No follow-ups are due.</div>')+
      '</div>'+
-     '<div class="card"><div class="card-head"><h3>Top opportunities</h3><span class="sp hint">By value, open leads</span></div>'+
-       (top.length?top.map(l=>'<div class="li" data-open="'+esc(l.id)+'">'+avatar(l.name)+'<div class="body"><div class="t">'+esc(l.name)+'</div><div class="s">'+esc(l.project||'')+'</div></div><div class="r"><b>'+money(l.value,true)+'</b><div>'+stageChipL(l)+'</div></div></div>').join(''):'<div class="empty"><b>No open leads</b>Add a lead to see it here.</div>')+
+     '<div class="card"><div class="card-head"><h3>Recent open leads</h3><span class="sp hint">Newest first</span></div>'+
+       (top.length?top.map(l=>'<div class="li" data-open="'+esc(l.id)+'">'+avatar(l.name)+'<div class="body"><div class="t">'+esc(l.name)+'</div><div class="s">'+esc([l.project,l.usState].filter(Boolean).join(' · '))+'</div></div><div class="r"><span class="s">'+ago(l.created)+'</span><div>'+stageChipL(l)+'</div></div></div>').join(''):'<div class="empty"><b>No open leads</b>Add a lead to see it here.</div>')+
      '</div>'+
      '<div class="card feed"><div class="card-head"><h3>Recent activity</h3></div>'+
        (feed.length?feed.slice(0,7).map(f=>'<div class="li" data-open="'+esc(f.id)+'"><span class="dot"></span><div class="body" style="white-space:normal"><div class="t" style="white-space:normal">'+esc(f.name)+'</div><div class="s" style="white-space:normal">'+esc(f.text)+'</div></div><div class="r s">'+ago(f.t)+'</div></div>').join(''):'<div class="empty"><b>No activity yet</b>Notes and stage changes appear here.</div>')+
@@ -762,6 +760,25 @@ function renderDashboard(){
 function stageOptions(sel){return STAGES.map(s=>'<option value="'+s.id+'"'+(s.id===sel?' selected':'')+'>'+s.name+'</option>').join('')}
 function stageChipL(l){const k=keyOf(l);return l.stage==='bid'?'<span class="chip" style="--sc:var(--c-'+k+')">'+ic(SICON[k])+'Bid · '+esc(SUBS.find(x=>x.id===k).name)+'</span>':stageChip(k)}
 function stageSelect(l){const k=keyOf(l);return '<span class="stagewrap" style="--sc:var(--c-'+k+')">'+ic(SICON[k])+'<select class="stagesel" data-move="'+esc(l.id)+'" aria-label="Stage for '+esc(l.name)+'">'+stageOptions(k)+'</select></span>'}
+function ownerOptions(cur){
+  return '<option value="">Unassigned</option>'+ASSIGNEES.map(n=>'<option value="'+esc(n)+'"'+(n===cur?' selected':'')+'>'+esc(n)+'</option>').join('')+
+    (cur&&!ASSIGNEES.includes(cur)?'<option value="'+esc(cur)+'" selected>'+esc(cur)+' (former)</option>':'');
+}
+/* Inline "Assigned to" dropdown, styled like the inline Stage dropdown. Admin only. */
+function ownerSelect(l){
+  const cur=ownerName(l);
+  return '<span class="stagewrap" style="--sc:'+(cur?'var(--c-progress)':'var(--muted)')+'">'+ic('users')+'<select class="stagesel" data-assign="'+esc(l.id)+'" aria-label="Assigned to for '+esc(l.name)+'">'+ownerOptions(cur)+'</select></span>';
+}
+async function assignLead(id,to){
+  const l=state.leads.find(x=>x.id===id);if(!l||ownerName(l)===to)return;
+  const m=memberByName(to);
+  const act=[{t:Date.now(),text:to?'Assigned to '+to:'Unassigned',by:actor()}].concat(l.activity||[]);
+  try{await patchLead(id,{assignedName:to,assignedTo:m?m.email:'',assignedAt:Date.now(),assignedBy:actor(),activity:act});
+    const fresh=state.leads.find(x=>x.id===id)||Object.assign({},l,{assignedName:to});
+    const mt=to?assignMailto(fresh):'';
+    if(mt)toast(l.name+' assigned to '+to,mt,'Email them');else toast(to?l.name+' assigned to '+to:l.name+' is now unassigned');
+  }catch(e){renderView()}
+}
 function ownerHtml(l){const n=ownerName(l);return n?'<span class="owner">'+avatar(n,'xs')+esc(n)+'</span>':'<span class="owner none">Unassigned</span>'}
 function ownerFilter(){
   if(!isAdmin()||IN_CLAUDE)return '';
@@ -781,19 +798,19 @@ function renderLeadsView(){
     '<select id="fstage" aria-label="Filter by stage"><option value="all">All stages</option><option value="open"'+(state.stage==='open'?' selected':'')+'>Open leads</option>'+
       [['review','Under Review'],['bid','Bid (all)'],['progress','↳ Bid · In Progress'],['signed','↳ Bid · Signed'],['closed','↳ Bid · Closed'],['nobid','No Bid']].map(o=>'<option value="'+o[0]+'"'+(state.stage===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'+
     '<select id="fsource" aria-label="Filter by source"><option value="all">All sources</option>'+SOURCES.map(s=>'<option'+(state.source===s?' selected':'')+'>'+s+'</option>').join('')+'</select>'+regionFilter()+ownerFilter()+
-    '<select id="fsort" aria-label="Sort leads">'+[['newest','Newest first'],['value','Highest value'],['followup','Follow-up soonest'],['name','Name A–Z']].map(o=>'<option value="'+o[0]+'"'+(state.sort===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'+
+    '<select id="fsort" aria-label="Sort leads">'+[['newest','Newest first'],['followup','Follow-up soonest'],['name','Name A–Z']].map(o=>'<option value="'+o[0]+'"'+(state.sort===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'+
     (state.due?'<button class="btn small" id="cleardue">Follow-ups due · clear</button>':'')+
     (state.owner!=='all'?'<button class="btn small" id="clearowner">'+esc(state.owner==='none'?'Unassigned':state.owner)+' · clear</button>':'')+
     '<span class="count" id="cnt"></span></div>'+
-  '<div class="tablewrap"><table><thead><tr><th>Lead</th><th>State</th><th>Project</th><th>Stage</th><th class="num">Value</th><th>Follow-up</th><th>Source</th><th>Assigned to</th></tr></thead><tbody id="tbody"></tbody></table></div>';
+  '<div class="tablewrap"><table><thead><tr><th>Lead</th><th>State</th><th>Project</th><th>Stage</th><th>Follow-up</th><th>Source</th><th>Assigned to</th></tr></thead><tbody id="tbody"></tbody></table></div>';
   updateLeadsList();
 }
 function updateLeadsList(){
   const r=filtered();
   $('#cnt').textContent=r.length+' of '+state.leads.length+' leads';
-  if(state.loading){$('#tbody').innerHTML='<tr><td colspan="8"><div class="empty">Loading leads…</div></td></tr>';return}
+  if(state.loading){$('#tbody').innerHTML='<tr><td colspan="7"><div class="empty">Loading leads…</div></td></tr>';return}
   if(!r.length){
-    $('#tbody').innerHTML='<tr><td colspan="8"><div class="empty"><b>'+(state.leads.length?'No leads match these filters':'No leads yet')+'</b>'+(state.leads.length?'Clear the search or filters to see more.':'Select Add lead to enter your first enquiry.')+'</div></td></tr>';return;
+    $('#tbody').innerHTML='<tr><td colspan="7"><div class="empty"><b>'+(state.leads.length?'No leads match these filters':'No leads yet')+'</b>'+(state.leads.length?'Clear the search or filters to see more.':'Select Add lead to enter your first enquiry.')+'</div></td></tr>';return;
   }
   $('#tbody').innerHTML=r.map(l=>{
     const d=dueInfo(l);
@@ -801,10 +818,9 @@ function updateLeadsList(){
       '<td>'+stateHtml(l)+'</td>'+
       '<td>'+esc(l.project||'—')+(l.projectUrl?'<div>'+linkHtml(l,'Open link')+'</div>':'')+'</td>'+
       '<td>'+stageSelect(l)+'</td>'+
-      '<td class="num">'+money(l.value)+'</td>'+
       '<td><span class="due '+d.cls+'">'+(l.followUp&&isOpen(l)?ic('calendar','sm'):'')+esc(d.text)+'</span></td>'+
       '<td>'+esc(l.source||'—')+'</td>'+
-      '<td>'+ownerHtml(l)+'</td></tr>'}).join('');
+      '<td>'+(isAdmin()&&!IN_CLAUDE?ownerSelect(l):ownerHtml(l))+'</td></tr>'}).join('');
 }
 
 /* ---------- pipeline ---------- */
@@ -815,14 +831,14 @@ function renderPipeline(){
   $('#view').innerHTML='<div class="board">'+STAGES.map(s=>{
     const items=by[s.id];
     return '<section class="col" data-stage="'+s.id+'" style="--sc:var(--c-'+s.id+')" aria-label="'+s.name+'">'+
-      '<h3><span class="chip-ic">'+ic(s.icon)+'</span>'+s.name+'<span>'+items.length+' · '+money(sumV(items),true)+'</span></h3><div class="bar"></div>'+
+      '<h3><span class="chip-ic">'+ic(s.icon)+'</span>'+s.name+'<span>'+items.length+' lead'+(items.length===1?'':'s')+'</span></h3><div class="bar"></div>'+
       '<div class="cards">'+(items.length?items.map(l=>{
         const d=dueInfo(l,true);
         return '<div class="card2" draggable="true" tabindex="0" role="button" data-id="'+esc(l.id)+'">'+
           '<div class="top">'+avatar(l.name,'sm')+'<div style="min-width:0"><div class="t">'+esc(l.name)+'</div><div class="sub">'+esc([l.company,l.project].filter(Boolean).join(' · '))+'</div></div></div>'+
           (l.usState?'<div style="margin-top:8px">'+stateHtml(l)+'</div>':'')+
           (l.projectUrl?'<div style="margin-top:6px">'+linkHtml(l)+'</div>':'')+
-          '<div class="row"><span class="v">'+money(l.value)+'</span>'+(l.followUp&&isOpen(l)?'<span class="due '+d.cls+'">'+ic('calendar','sm')+esc(d.text)+'</span>':'')+'</div>'+
+          '<div class="row">'+(l.followUp&&isOpen(l)?'<span class="due '+d.cls+'">'+ic('calendar','sm')+esc(d.text)+'</span>':'')+'</div>'+
           (isAdmin()&&!IN_CLAUDE?'<div class="assignee">'+ownerHtml(l)+'</div>':'')+
           '<select class="mv" data-move="'+esc(l.id)+'" aria-label="Move '+esc(l.name)+' to stage">'+stageOptions(keyOf(l))+'</select></div>'}).join(''):'<div class="dropnote">'+(state.loading?'Loading…':'Drop a lead here')+'</div>')+'</div></section>'}).join('')+'</div>';
 }
@@ -837,42 +853,32 @@ function renderAnalytics(){
   if(!L.length){$('#view').innerHTML='<div class="card"><div class="empty"><b>No data yet</b>Add leads and move them through the pipeline to see analytics.</div></div>';return}
   const open=L.filter(isOpen);
   const won=L.filter(isWon),lost=L.filter(isLost);
-  const pipe=sumV(open);
-  const weighted=open.reduce((x,l)=>x+(+l.value||0)*STAGES[IDX[keyOf(l)]].p,0);
   const closed=won.length+lost.length;
   const wr=closed?Math.round(won.length/closed*100):null;
-  const avg=won.length?sumV(won)/won.length:0;
   const now=new Date();const mk=d=>d.getFullYear()+'-'+pad(d.getMonth()+1);
   const thisM=L.filter(l=>l.created&&mk(new Date(l.created))===mk(now)).length;
   const funRows=[{l:'All leads',v:L.length,c:'var(--c-nobid)'},{l:'Bid',v:L.filter(l=>l.stage==='bid').length,c:'var(--c-progress)'},{l:'Signed',v:won.length,c:'var(--c-signed)'}]
     .map((r,i,a)=>Object.assign(r,{t:String(r.v),s:i&&a[i-1].v?Math.round(r.v/a[i-1].v*100)+'%':''}));
-  const stageRows=STAGES.map(st=>{const a=L.filter(l=>keyOf(l)===st.id);return {l:st.name,v:a.length,t:String(a.length),s:money(sumV(a),true),c:'var(--c-'+st.id+')'}});
+  const stageRows=STAGES.map(st=>{const a=L.filter(l=>keyOf(l)===st.id);return {l:st.name,v:a.length,t:String(a.length),c:'var(--c-'+st.id+')'}});
   const srcs=[...new Set(L.map(l=>l.source||'Unknown'))].map(s=>{
     const a=L.filter(l=>(l.source||'Unknown')===s);const w=a.filter(isWon).length;const c=a.filter(l=>isWon(l)||isLost(l)).length;
     return {l:s,v:a.length,t:String(a.length),s:c?Math.round(w/c*100)+'% signed':'none decided'}}).sort((a,b)=>b.v-a.v);
-  const pts=[...new Set(L.map(l=>l.project||'Other'))].map(p=>{
-    const a=L.filter(l=>(l.project||'Other')===p&&(isOpen(l)||isWon(l)));
-    return {l:p,v:sumV(a),t:money(sumV(a),true),s:a.length+' lead'+(a.length===1?'':'s')}}).sort((a,b)=>b.v-a.v);
   const months=[];for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);months.push({k:mk(d),l:d.toLocaleDateString('en-GB',{month:'short'}),n:0})}
   L.forEach(l=>{if(!l.created)return;const m=months.find(x=>x.k===mk(new Date(l.created)));if(m)m.n++});
   const mmax=Math.max(1,...months.map(m=>m.n));
-  const stRows=[...new Set(L.map(l=>l.usState||'No state'))].map(n=>{const a=L.filter(l=>(l.usState||'No state')===n);return {l:n,v:a.length,t:String(a.length),s:money(sumV(a.filter(isOpen)),true)+' open'}}).sort((a,b)=>b.v-a.v);
+  const stRows=[...new Set(L.map(l=>l.usState||'No state'))].map(n=>{const a=L.filter(l=>(l.usState||'No state')===n);return {l:n,v:a.length,t:String(a.length),s:a.filter(isOpen).length+' open'}}).sort((a,b)=>b.v-a.v);
   $('#view').innerHTML=
   '<div class="kpis">'+
-    kpi('dollar','var(--c-contacted)','Open pipeline',money(pipe,true),open.length+' open leads')+
-    kpi('trend','var(--c-qualified)','Weighted forecast',money(weighted,true),'Value × stage odds')+
+    kpi('users','var(--c-contacted)','Open leads',open.length,'Under Review + Bid · In Progress')+
     kpi('percent','var(--c-won)','Win rate',wr==null?'—':wr+'%',won.length+' signed, '+lost.length+' closed')+
-    kpi('briefcase','var(--c-proposal)','Average signed job',won.length?money(avg,true):'—',money(sumV(won),true)+' signed in total')+
     kpi('sparkles','var(--c-negotiation)','New leads this month',thisM,dueCount()+' follow-ups due')+
   '</div>'+
   '<div class="grid2">'+
-    '<div class="card"><h3>Stages</h3><p class="hint" style="margin-bottom:14px">How many leads are at each stage, with their total value.</p>'+bars(stageRows)+'</div>'+
+    '<div class="card"><h3>Stages</h3><p class="hint" style="margin-bottom:14px">How many leads are at each stage.</p>'+bars(stageRows)+'</div>'+
     '<div class="card"><h3>Conversion</h3><p class="hint" style="margin-bottom:14px">From all leads to Bid to Signed, with the share that moved on from the step before.</p>'+bars(funRows)+'</div>'+
     '<div class="card"><h3>Leads per month</h3><p class="hint" style="margin-bottom:6px">Last six months by date added.</p><div class="cols">'+months.map(m=>'<div class="cc"><b>'+m.n+'</b><i style="height:'+Math.max(2,m.n/mmax*78)+'%"></i><span>'+m.l+'</span></div>').join('')+'</div></div>'+
     '<div class="card"><h3>Lead sources</h3><p class="hint" style="margin-bottom:14px">Where enquiries come from and how often they close.</p>'+bars(srcs)+'</div>'+
-    '<div class="card"><h3>Leads by state</h3><p class="hint" style="margin-bottom:14px">How leads are spread across states, with their open value.</p>'+bars(stRows,'var(--c-qualified)')+'</div>'+
-    '<div class="card"><h3>Value by project type</h3><p class="hint" style="margin-bottom:14px">Open and signed value. Closed and No Bid leads are excluded.</p>'+bars(pts,'var(--c-contacted)')+
-      '<div class="note">Stage odds used for the forecast: '+OPEN.map(id=>SNAME[id]+' '+Math.round(STAGES[IDX[id]].p*100)+'%').join(', ')+'.</div></div>'+
+    '<div class="card"><h3>Leads by state</h3><p class="hint" style="margin-bottom:14px">How leads are spread across states, and how many of them are open.</p>'+bars(stRows,'var(--c-qualified)')+'</div>'+
   '</div>';
 }
 
@@ -880,7 +886,7 @@ function renderAnalytics(){
 function teamStats(list){
   const open=list.filter(isOpen),won=list.filter(isWon),lost=list.filter(isLost);
   const closed=won.length+lost.length;
-  return {n:list.length,open:open.length,openV:sumV(open),won:won.length,wonV:sumV(won),
+  return {n:list.length,open:open.length,won:won.length,
     wr:closed?Math.round(won.length/closed*100)+'%':'—',
     due:open.filter(l=>l.followUp&&l.followUp<=today()).length};
 }
@@ -890,7 +896,7 @@ function renderTeam(){
   const names=[...new Set(ASSIGNEES.concat(state.team.map(m=>m.name),L.map(ownerName).filter(Boolean)))];
   const un=teamStats(L.filter(l=>!ownerName(l)));
   const tr=(key,name,sub,st,acts)=>'<tr data-owner="'+esc(key)+'"><td><div class="who">'+avatar(name)+'<div><div class="nm2">'+esc(name)+(key!=='none'&&!ASSIGNEES.includes(name)?'<span class="roletag">former</span>':'')+'</div><div class="sub">'+sub+'</div></div></div></td>'+
-    '<td class="c">'+st.n+'</td><td class="c">'+st.open+'</td><td class="num">'+money(st.openV,true)+'</td><td class="c">'+st.won+'</td><td class="num">'+money(st.wonV,true)+'</td><td class="c">'+st.wr+'</td>'+
+    '<td class="c">'+st.n+'</td><td class="c">'+st.open+'</td><td class="c">'+st.won+'</td><td class="c">'+st.wr+'</td>'+
     '<td class="c">'+(st.due?'<span class="due over">'+st.due+'</span>':'0')+'</td><td>'+(acts||'')+'</td></tr>';
   const rows=names.map(n=>{
     const m=memberByName(n),st=teamStats(L.filter(l=>ownerName(l)===n));
@@ -910,13 +916,13 @@ function renderTeam(){
         '<label>'+(ed?'New password':'Password')+'<input type="text" id="tm_pw" autocomplete="new-password" placeholder="At least 6 characters"></label>'+
         '<div style="display:flex;gap:8px"><button class="btn primary" type="submit">'+(ed?'Save':'Create login')+'</button>'+(ed?'<button class="btn" type="button" data-act="tmcancel">Cancel</button>':'')+'</div>'+
       '</form>'
-    :'<p class="hint">Awad, Valeria and Joe (Yassin) all have logins.</p>';
+    :'<p class="hint">'+esc(ASSIGNEES.join(', '))+' all have logins.</p>';
   $('#view').innerHTML='<div class="stack">'+
     '<div class="card"><div class="card-head"><div><h3>'+(ed?'Reset password for '+esc(ed.name):'Give a team member a login')+'</h3><p class="hint">'+
       (ed?'Type a new password and save. Send it to them yourself.':'Leads can be assigned to '+esc(ASSIGNEES.join(', '))+'. A login is optional: with one, the person signs in with their email and sees only their own leads.')+'</p></div></div>'+
       form+'</div>'+
     '<div class="card"><div class="card-head"><div><h3>Business development team</h3><p class="hint">Select a person to see their leads. Open a lead and choose <b>Assigned to</b> to hand it over.</p></div></div>'+
-      '<div class="mk-table team-table"><table><thead><tr><th>Team member</th><th class="c">Leads</th><th class="c">Open</th><th class="num">Open value</th><th class="c">Won</th><th class="num">Won value</th><th class="c">Win rate</th><th class="c">Follow-ups due</th><th></th></tr></thead><tbody>'+
+      '<div class="mk-table team-table"><table><thead><tr><th>Team member</th><th class="c">Leads</th><th class="c">Open</th><th class="c">Won</th><th class="c">Win rate</th><th class="c">Follow-ups due</th><th></th></tr></thead><tbody>'+
       rows.join('')+tr('none','Unassigned',esc('Leads nobody owns yet'),un,'')+
       '</tbody></table></div>'+
       '<div class="note">Removing a login keeps that person\'s leads assigned to them. Nothing is deleted.</div></div>'+
@@ -955,16 +961,15 @@ function setView(v){state.view=v;renderAll();window.scrollTo(0,0)}
 function openDrawer(id){
   const l=id?state.leads.find(x=>x.id===id):null;
   state.editing=id||'new';state.armed=null;
-  const v=l||{name:'',company:'',phone:'',email:'',project:PROJECTS[0],usState:'',projectUrl:'',bidSub:'',value:'',source:SOURCES[0],stage:'review',followUp:'',notes:''};
+  const v=l||{name:'',company:'',phone:'',email:'',project:PROJECTS[0],usState:'',projectUrl:'',bidSub:'',source:SOURCES[0],stage:'review',followUp:'',notes:''};
   const mailOwner=l&&ownerName(l)&&isAdmin()?assignMailto(l):'';
   const quick=l&&(l.phone||l.email||mailOwner||l.projectUrl)?'<div class="quick">'+(l.phone?'<a class="btn small" href="tel:'+esc(l.phone.replace(/\s+/g,''))+'">'+ic('phone','sm')+'Call</a>':'')+(l.email?'<a class="btn small" href="mailto:'+esc(l.email)+'">'+ic('mail','sm')+'Email</a>':'')+
     (l.projectUrl?'<a class="btn small" href="'+esc(safeUrl(l.projectUrl))+'" target="_blank" rel="noopener noreferrer">'+ic('link','sm')+'Open project link</a>':'')+
     (mailOwner?'<a class="btn small" href="'+esc(mailOwner)+'">'+ic('mail','sm')+'Email '+esc(ownerName(l).split(' ')[0])+' about this lead</a>':'')+'</div>':'';
   const curOwner=l?ownerName(l):'';
   const ownerField=IN_CLAUDE?'':isAdmin()
-    ?'<label class="full">Assigned to<select id="f_owner"><option value="">Unassigned</option>'+ASSIGNEES.map(n=>'<option value="'+esc(n)+'"'+(n===curOwner?' selected':'')+'>'+esc(n)+'</option>').join('')+
-      (curOwner&&!ASSIGNEES.includes(curOwner)?'<option value="'+esc(curOwner)+'" selected>'+esc(curOwner)+' (former)</option>':'')+'</select></label>'
-    :'<label class="full">Assigned to<input type="text" value="'+esc(l?ownerName(l)||actor():actor())+'" disabled></label>';
+    ?'<label>Assigned to<select id="f_owner">'+ownerOptions(curOwner)+'</select></label>'
+    :'<label>Assigned to<select disabled><option>'+esc(l?ownerName(l)||actor():actor())+'</option></select></label>';
   $('#drawer').innerHTML=
     '<div class="dh">'+(l?avatar(l.name,'lg'):'<span class="chip-ic" style="--kc:var(--gold)">'+ic('plus','lg')+'</span>')+
       '<div style="min-width:0"><h2 id="dtitle">'+(l?esc(l.name):'Add lead')+'</h2>'+(l?'<div class="tags">'+stageChipL(l)+(l.usState?stateHtml(l):'')+'</div>':'')+'</div>'+
@@ -977,7 +982,6 @@ function openDrawer(id){
       '<label>Project type<select id="f_project">'+PROJECTS.map(p=>'<option'+(p===v.project?' selected':'')+'>'+p+'</option>').join('')+'</select></label>'+
       '<label>State<input type="text" id="f_state" list="us_states" value="'+esc(v.usState||'')+'" placeholder="e.g. Texas" autocomplete="off"><datalist id="us_states">'+US_STATES.map(x=>'<option value="'+x+'">').join('')+'</datalist></label>'+
       '<label class="full">Project link<input type="url" id="f_url" value="'+esc(v.projectUrl||'')+'" placeholder="https://…"></label>'+
-      '<label>Estimated value<input type="number" id="f_value" min="0" step="any" value="'+esc(v.value)+'"></label>'+
       '<label>Source<select id="f_source">'+SOURCES.map(p=>'<option'+(p===v.source?' selected':'')+'>'+p+'</option>').join('')+'</select></label>'+
       '<label>Stage<select id="f_stage">'+MAIN.map(m=>'<option value="'+m.id+'"'+(m.id===v.stage?' selected':'')+'>'+m.name+'</option>').join('')+'</select></label>'+
       '<label id="f_bidsub_wrap"'+(v.stage==='bid'?'':' hidden')+'>Bid status<select id="f_bidsub">'+SUBS.map(b=>'<option value="'+b.id+'"'+(b.id===(v.bidSub||'progress')?' selected':'')+'>'+b.name+'</option>').join('')+'</select></label>'+
@@ -1001,7 +1005,7 @@ async function saveDrawer(){
   const stage=$('#f_stage').value;
   const lead=Object.assign({},base||{id:newId(),created:Date.now(),activity:[{t:Date.now(),text:'Lead created',by:actor()}]},{
     name,company:$('#f_company').value.trim(),phone:$('#f_phone').value.trim(),email:$('#f_email').value.trim(),
-    project:$('#f_project').value,value:parseFloat($('#f_value').value)||0,
+    project:$('#f_project').value,
     source:$('#f_source').value,followUp:$('#f_follow').value,notes:$('#f_notes').value.trim(),stage,updated:Date.now(),
     usState:$('#f_state').value.trim(),projectUrl:safeUrl($('#f_url').value),bidSub:stage==='bid'?($('#f_bidsub').value||'progress'):''});
   if(base&&keyOf(base)!==keyOf(lead)){
@@ -1037,7 +1041,7 @@ async function addNote(){
 
 /* ---------- export ---------- */
 async function exportCsv(){
-  const cols=['name','company','phone','email','project','projectUrl','usState','value','source','stage','followUp','assignedName','assignedTo','notes'];
+  const cols=['name','company','phone','email','project','projectUrl','usState','source','stage','followUp','assignedName','assignedTo','notes'];
   const head={stage:'Stage',notes:'Project description',usState:'State',projectUrl:'Project link',assignedName:'Assigned to',assignedTo:'Assigned email',followUp:'Follow-up'};
   const cell=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
   const val=(l,c)=>c==='stage'?SNAME[keyOf(l)]:l[c];
@@ -1089,7 +1093,7 @@ document.addEventListener('click',async e=>{
   const orow=!t.closest('a')&&t.closest('tr[data-owner]');
   if(orow){state.owner=orow.dataset.owner;state.stage='all';state.source='all';state.due=false;state.view='leads';renderAll();window.scrollTo(0,0);return}
   if(t.id==='scrim'){closeDrawer();return}
-  if(t.closest('select[data-move]')||t.closest('a'))return;
+  if(t.closest('select[data-move]')||t.closest('select[data-assign]')||t.closest('a'))return;
   const srow=t.closest('tr[data-source]');
   if(srow){state.source=srow.dataset.source;state.stage='all';state.due=false;state.view='leads';renderAll();window.scrollTo(0,0);return}
   const row=t.closest('tr[data-id]')||t.closest('.card2[data-id]');
@@ -1100,6 +1104,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset&&t.dataset.move){moveLead(t.dataset.move,t.value);return}
+  if(t.dataset&&t.dataset.assign){assignLead(t.dataset.assign,t.value);return}
   if(t.id==='cur'){saveCurrency(t.value);return}
   if(t.id==='mkrange'){state.mkRange=t.value;renderAll();return}
   if(t.id==='fstage'){state.stage=t.value;renderAll()}

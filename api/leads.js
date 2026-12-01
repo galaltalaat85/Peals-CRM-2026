@@ -15,7 +15,33 @@ const DB_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL
 const DB_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const LEADS = 'pears:leads';
 // The only people leads can be assigned to. Each can optionally get a login on the Team page.
-const ASSIGNEES = ['Awad', 'Valeria', 'Joe (Yassin)'];
+const ASSIGNEES = ['Awaad', 'Valeria', 'Joe (Yassin)'];
+// Old spellings that were renamed. Stored names are updated in place (same email, same leads).
+const RENAMED = { awad: 'Awaad' };
+const fixName = n => (n && RENAMED[String(n).trim().toLowerCase()]) || n;
+
+// One pass that rewrites renamed people in the database, so logins and leads stay linked.
+async function applyRenames() {
+  const users = parseHash(await redis(['HGETALL', USERS]));
+  for (const u of users) {
+    if (fixName(u.name) !== u.name) { u.name = fixName(u.name); await redis(['HSET', USERS, u.email, JSON.stringify(u)]); }
+  }
+  const leads = parseHash(await redis(['HGETALL', LEADS]));
+  const oldNames = Object.keys(RENAMED);
+  for (const l of leads) {
+    let changed = false;
+    if (l.assignedName && fixName(l.assignedName) !== l.assignedName) { l.assignedName = fixName(l.assignedName); changed = true; }
+    if (l.assignedBy && fixName(l.assignedBy) !== l.assignedBy) { l.assignedBy = fixName(l.assignedBy); changed = true; }
+    (Array.isArray(l.activity) ? l.activity : []).forEach(a => {
+      if (a.by && fixName(a.by) !== a.by) { a.by = fixName(a.by); changed = true; }
+      if (typeof a.text === 'string') {
+        const t = a.text.replace(/^(Assigned to )(\S+)$/i, (m, p, n) => oldNames.includes(n.toLowerCase()) ? p + RENAMED[n.toLowerCase()] : m);
+        if (t !== a.text) { a.text = t; changed = true; }
+      }
+    });
+    if (changed) await redis(['HSET', LEADS, l.id, JSON.stringify(l)]);
+  }
+}
 // Stage: review | bid | nobid. A Bid lead also has bidSub: progress | signed | closed.
 const MAIN = ['review', 'bid', 'nobid'];
 const SUBS = ['progress', 'signed', 'closed'];
@@ -74,7 +100,7 @@ function parseHash(flat) {
 async function getUser(email) {
   const raw = await redis(['HGET', USERS, email]);
   if (!raw) return null;
-  try { return JSON.parse(raw); } catch (e) { return null; }
+  try { const u = JSON.parse(raw); u.name = fixName(u.name); return u; } catch (e) { return null; }
 }
 
 const ownsLead = (l, me) => normEmail(l.assignedTo) === me.email || (!!l.assignedName && l.assignedName === me.name);
@@ -126,6 +152,7 @@ module.exports = async (req, res) => {
     const forbid = () => res.status(403).json({ error: 'Only the admin can do this.' });
 
     if (req.method === 'GET') {
+      await applyRenames();
       let leads = parseHash(await redis(['HGETALL', LEADS])).map(migrate);
       if (!isAdmin) leads = leads.filter(l => ownsLead(l, me));
       const team = isAdmin
@@ -146,12 +173,12 @@ module.exports = async (req, res) => {
 
         cleanFields(l);
         if (isAdmin) {
-          const name = String(l.assignedName || '').trim();
+          const name = fixName(String(l.assignedName || '').trim());
           const unchanged = old && (old.assignedName || '') === name;
           if (name && !ASSIGNEES.includes(name) && !unchanged) return res.status(400).json({ error: 'Leads can only be assigned to ' + ASSIGNEES.join(', ') + '.' });
           if (name) {
             const users = parseHash(await redis(['HGETALL', USERS]));
-            const u = users.find(x => x.name === name);
+            const u = users.find(x => fixName(x.name) === name);
             l.assignedName = name;
             l.assignedTo = u ? u.email : (unchanged ? (old.assignedTo || '') : '');
           } else { l.assignedTo = ''; l.assignedName = ''; }
@@ -173,12 +200,12 @@ module.exports = async (req, res) => {
         if (!isAdmin) return forbid();
         const m = body.member;
         const email = normEmail(m.email);
-        const name = String(m.name || '').trim().slice(0, 80);
+        const name = fixName(String(m.name || '').trim().slice(0, 80));
         if (!validEmail(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
         if (!name) return res.status(400).json({ error: 'Enter the team member\'s name.' });
         const existing = await getUser(email);
         if (!existing && !ASSIGNEES.includes(name)) return res.status(400).json({ error: 'Logins can only be created for ' + ASSIGNEES.join(', ') + '.' });
-        const clash = parseHash(await redis(['HGETALL', USERS])).find(x => x.name === name && x.email !== email);
+        const clash = parseHash(await redis(['HGETALL', USERS])).find(x => fixName(x.name) === name && x.email !== email);
         if (clash) return res.status(400).json({ error: name + ' already has a login (' + clash.email + ').' });
         const pw = m.password ? String(m.password) : '';
         if (!existing && pw.length < 6) return res.status(400).json({ error: 'Choose a password of at least 6 characters.' });
