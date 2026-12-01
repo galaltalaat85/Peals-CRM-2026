@@ -3,7 +3,7 @@
 Files:
 - index.html   the CRM (dashboard, leads, pipeline, analytics, team). The logo is built in.
 - api/leads.js the server function that saves leads and the team in Upstash Redis
-- logo.png     your logo, cropped (optional, already embedded in index.html)
+- logo.png     the light logo, cropped (the white and light logos and the favicon are embedded in index.html)
 
 Environment variables (Vercel > Project > Settings > Environment Variables):
 - CRM_PASSWORD  the ADMIN password
@@ -32,7 +32,9 @@ Environment variables (Vercel > Project > Settings > Environment Variables):
 - Location was removed from the form. Values already saved stay in the database but are no longer shown.
 
 ## Team and assigning leads
-- Leads can only be assigned to Awaad, Valeria and Joe (Yassin) (Awad was renamed Awaad; stored data is updated automatically and stays linked). The list is ASSIGNEES at the top of api/leads.js.
+- Leads can only be assigned to Awaad, Valeria and Yassin. Older spellings (Awad, Joe (Yassin), or a fuller name containing one of
+  these) are updated automatically and stay linked to the same login. Leads held by anyone else become Unassigned; the old
+  assignment is kept in the activity log and in the lead's formerAssignee field. The list is ASSIGNEES at the top of api/leads.js.
 - Team page (admin only): optionally create a login (email + password) for each of them, reset passwords, or remove a login.
   Removing a login keeps their leads assigned to them.
 - Open a lead and choose "Assigned to". If the person has a login, select "Email them" after saving to open a ready email with the lead details.
@@ -42,3 +44,7 @@ Environment variables (Vercel > Project > Settings > Environment Variables):
 Optional: to skip the login screen, put the admin password in index.html on the line
   const BUILT_IN_PASSWORD='';
 Anyone who opens the page can read it there.
+
+## Brand
+- Colours from the logo: navy #272F44, slate #9EACBA, off-white #F7F7F7 (CSS variables at the top of index.html).
+- Font: Poppins. Stage colours are calm navy/slate shades; amber and red are used only for warnings (follow-ups due today / overdue).
