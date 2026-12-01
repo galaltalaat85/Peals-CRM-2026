@@ -19,19 +19,20 @@ Environment variables (Vercel > Project > Settings > Environment Variables):
 - Three stages: Under Review, Bid, No Bid. New leads start at Under Review.
 - A Bid lead also has a Bid status: In Progress, Signed or Closed (shown only when the stage is Bid).
 - Open = Under Review or Bid · In Progress. Win rate = Signed ÷ (Signed + Closed).
+- The CRM shows lead counts only. Values saved on older leads are kept in the database but no longer shown or exported.
 - Older leads from the previous pipeline are shown at the nearest new stage when they load:
   New, Try to reach, Contacted, Qualified, On hold → Under Review; Proposal, Negotiation → Bid · In Progress;
   Won → Bid · Signed; Lost → Bid · Closed; Not qualified → No Bid. A lead that already had the separate
   Status field set uses that instead. The database changes only when a lead is saved; the old stage is kept as legacyStage.
 
 ## Lead fields
-- Name, Company, Phone, Email, Project type, State, Project link, Estimated value, Source, Stage (+ Bid status),
+- Name, Company, Phone, Email, Project type, State, Project link, Source, Stage (+ Bid status),
   Next follow-up, Assigned to, Project description.
 - Project link is clickable; State shows as a badge with its own filter and chart.
 - Location was removed from the form. Values already saved stay in the database but are no longer shown.
 
 ## Team and assigning leads
-- Leads can only be assigned to Awad, Valeria and Joe (Yassin). The list is ASSIGNEES at the top of api/leads.js.
+- Leads can only be assigned to Awaad, Valeria and Joe (Yassin) (Awad was renamed Awaad; stored data is updated automatically and stays linked). The list is ASSIGNEES at the top of api/leads.js.
 - Team page (admin only): optionally create a login (email + password) for each of them, reset passwords, or remove a login.
   Removing a login keeps their leads assigned to them.
 - Open a lead and choose "Assigned to". If the person has a login, select "Email them" after saving to open a ready email with the lead details.
