@@ -15,12 +15,12 @@ const DB_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL
 const DB_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const LEADS = 'pears:leads';
 // The only people leads can be assigned to. Each can optionally get a login on the Team page.
-const ASSIGNEES = ['Awaad', 'Valeria', 'Yassin'];
+const ASSIGNEES = ['Awaad', 'Valeria', 'Joe'];
 // Old spellings that were renamed. Stored names are updated in place (same email, same leads).
-const RENAMED = { awad: 'Awaad', 'joe (yassin)': 'Yassin' };
+const RENAMED = { awad: 'Awaad', 'joe (yassin)': 'Joe', yassin: 'Joe' };
 const fixName = n => (n && RENAMED[String(n).trim().toLowerCase()]) || n;
 // Any spelling that contains one of these words belongs to that team member (e.g. "Valeria Gomez", "Joe").
-const ALIASES = { awad: 'Awaad', awaad: 'Awaad', valeria: 'Valeria', yassin: 'Yassin', joe: 'Yassin' };
+const ALIASES = { awad: 'Awaad', awaad: 'Awaad', valeria: 'Valeria', yassin: 'Joe', joe: 'Joe' };
 function canonical(n) {
   if (!n) return n;
   const f = fixName(n);
