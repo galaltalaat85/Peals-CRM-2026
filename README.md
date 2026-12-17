@@ -32,7 +32,7 @@ Environment variables (Vercel > Project > Settings > Environment Variables):
 - Location was removed from the form. Values already saved stay in the database but are no longer shown.
 
 ## Team and assigning leads
-- Leads can only be assigned to Awaad, Valeria and Yassin. Older spellings (Awad, Joe (Yassin), or a fuller name containing one of
+- Leads can only be assigned to Awaad, Valeria and Joe. Older spellings (Awad, Yassin, Joe (Yassin), or a fuller name containing one of
   these) are updated automatically and stay linked to the same login. Leads held by anyone else become Unassigned; the old
   assignment is kept in the activity log and in the lead's formerAssignee field. The list is ASSIGNEES at the top of api/leads.js.
 - Team page (admin only): optionally create a login (email + password) for each of them, reset passwords, or remove a login.

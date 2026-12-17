@@ -510,9 +510,9 @@ function migrate(l){
 const PROJECTS=['New build','Renovation','Extension','Commercial fit-out','Roofing','External works','Other'];
 const SOURCES=['Referral','Website','Social media','Walk-in','Phone call','Bids','Repeat client'];
 /* Leads can only be assigned to these people (the server sends the same list). */
-let ASSIGNEES=['Awaad','Valeria','Yassin'];
+let ASSIGNEES=['Awaad','Valeria','Joe'];
 /* Renamed people (old spelling → new). The server also updates stored data. */
-const RENAMED={awad:'Awaad','joe (yassin)':'Yassin'};
+const RENAMED={awad:'Awaad','joe (yassin)':'Joe',yassin:'Joe'};
 const fixName=n=>(n&&RENAMED[String(n).trim().toLowerCase()])||n;
 const US_STATES=['Alabama','Alaska','Arizona','Arkansas','California','Colorado','Connecticut','Delaware','District of Columbia','Florida','Georgia','Hawaii','Idaho','Illinois','Indiana','Iowa','Kansas','Kentucky','Louisiana','Maine','Maryland','Massachusetts','Michigan','Minnesota','Mississippi','Missouri','Montana','Nebraska','Nevada','New Hampshire','New Jersey','New Mexico','New York','North Carolina','North Dakota','Ohio','Oklahoma','Oregon','Pennsylvania','Rhode Island','South Carolina','South Dakota','Tennessee','Texas','Utah','Vermont','Virginia','Washington','West Virginia','Wisconsin','Wyoming'];
 /* Older leads were saved with source "Tender"; they now show as "Bids". */
