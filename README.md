@@ -31,6 +31,17 @@ Environment variables (Vercel > Project > Settings > Environment Variables):
 - Project link is clickable; State shows as a badge with its own filter and chart.
 - Location was removed from the form. Values already saved stay in the database but are no longer shown.
 
+## Import leads (CSV) — admin only
+- The upload icon next to "Download leads" on the page header opens a CSV file.
+- Columns (first row) use the form's field names: Name, Company, Phone, Email, Project type, State, Project link, Source,
+  Stage, Next follow-up, Assigned to, Project description. A file from "Download leads" also works (Project, Follow-up).
+- Checks per row: Name and Phone not empty; Email valid if given; Next follow-up as MM/DD/YYYY; Project type, Source,
+  Stage (Under Review, Bid, No Bid, or "Bid · In Progress / Signed / Closed") and Assigned to must match the form's lists.
+  Rows with problems are shown in the preview and never saved.
+- Duplicates are matched by Project link (also within the file). They are skipped unless "Replace leads that have the
+  same Project link" is ticked; then the existing lead is updated and its history kept.
+- Imported leads are saved exactly like leads added by hand; a final report lists what was saved and why each row failed.
+
 ## Team and assigning leads
 - Leads can only be assigned to Awaad, Valeria and Joe. Older spellings (Awad, Yassin, Joe (Yassin), or a fuller name containing one of
   these) are updated automatically and stay linked to the same login. Leads held by anyone else become Unassigned; the old

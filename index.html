@@ -325,6 +325,26 @@ tbody tr:hover td{background:#FAFBFC}
 .login-none{font-size:12px;color:var(--muted)}
 .roletag{display:inline-block;font-size:10.5px;font-weight:500;padding:2px 8px;border-radius:999px;background:var(--slate-50);color:var(--muted);margin-left:6px;vertical-align:middle;text-transform:uppercase;letter-spacing:.04em}
 #toast a{color:inherit;font-weight:600;margin-left:10px;text-decoration:underline}
+/* CSV import panel */
+.imp-sum{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.imp-sum .chip{font-size:12.5px;padding:4px 12px 4px 10px}
+.imp-opt{display:flex;gap:10px;align-items:flex-start;background:var(--slate-50);border:1px solid var(--line);border-radius:10px;padding:11px 13px;font-size:13px;cursor:pointer;margin-bottom:14px}
+.imp-opt input{margin:3px 0 0;accent-color:var(--navy)}
+.imp-opt small{display:block;color:var(--muted);font-size:12px}
+.imp-list{border:1px solid var(--line);border-radius:var(--r);max-height:46vh;overflow-y:auto}
+.imp-row{display:grid;grid-template-columns:44px 1fr auto;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;align-items:start}
+.imp-row:last-child{border-bottom:0}
+.imp-row .rn{color:var(--muted);font-size:12px;padding-top:1px}
+.imp-row .nm{font-weight:500;color:var(--navy);word-break:break-word}
+.imp-row .meta{color:var(--muted);font-size:12px}
+.imp-row ul{margin:4px 0 0;padding-left:16px;color:var(--danger);font-size:12.5px}
+.imp-row .st{font-size:11.5px;font-weight:600;white-space:nowrap;padding:2px 9px;border-radius:999px}
+.imp-row .st.ok{color:var(--c-signed);background:color-mix(in srgb,var(--c-signed) 11%,transparent)}
+.imp-row .st.rep{color:var(--c-progress);background:color-mix(in srgb,var(--c-progress) 11%,transparent)}
+.imp-row .st.bad{color:var(--danger);background:color-mix(in srgb,var(--danger) 9%,transparent)}
+.imp-help{font-size:12.5px;color:var(--muted);margin:0 0 14px}
+.imp-help code{font:500 12px var(--body);color:var(--navy);background:var(--slate-50);border:1px solid var(--line);border-radius:6px;padding:1px 6px;white-space:nowrap;display:inline-block;margin:2px 2px 0 0}
+.imp-err{background:color-mix(in srgb,var(--danger) 6%,#fff);border:1px solid color-mix(in srgb,var(--danger) 30%,var(--line));color:var(--danger);border-radius:10px;padding:11px 13px;font-size:13px;margin-bottom:14px}
 #toast.on.link{pointer-events:auto}
 
 /* responsive */
@@ -383,6 +403,8 @@ tbody tr:hover td{background:#FAFBFC}
     <header class="ph">
       <div><h1 id="ptitle">Dashboard</h1><div class="sub" id="psub"></div></div>
       <div class="acts">
+        <button class="btn icon" id="import" data-tip="Import leads (CSV)" aria-label="Import leads (CSV)" hidden></button>
+        <input type="file" id="importfile" accept=".csv,text/csv" hidden>
         <button class="btn icon" id="export" data-tip="Download leads (CSV)" aria-label="Download leads (CSV)" hidden></button>
         <button class="btn primary" id="add"></button>
       </div>
@@ -434,6 +456,7 @@ const ICONS={
  chart:'<path d="M3 3v18h18"/><path d="M8 17v-6"/><path d="M13 17V7"/><path d="M18 17v-4"/>',
  plus:'<path d="M12 5v14M5 12h14"/>',
  download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>',
+ upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>',
  logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>',
  refresh:'<path d="M21 12a9 9 0 0 0-15-6.7L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15 6.7l3-2.7"/><path d="M21 21v-5h-5"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
@@ -709,6 +732,7 @@ function buildNav(){
   $('#nav').innerHTML=NAV.filter(n=>!n.admin||(isAdmin()&&!IN_CLAUDE)).map(n=>'<button class="nav-item" data-view="'+n.id+'">'+ic(n.icon)+'<span>'+n.name+'</span>'+(n.bd?'<span class="bd" id="'+n.bd+'">0</span>':'')+'</button>').join('');
   $('#add').innerHTML=ic('plus')+'<span>Add lead</span>';
   $('#export').innerHTML=ic('download');
+  $('#import').innerHTML=ic('upload');
   $('#signout').innerHTML=ic('logout')+'<span>Sign out</span>';
 }
 function renderChrome(){
@@ -729,6 +753,7 @@ function renderChrome(){
   $('#ptitle').textContent=T[0];$('#psub').textContent=T[1];
   $('#banner').innerHTML=state.offline?'<div class="banner">This page is not connected to a database, so changes are lost when you close it.</div>':'';
   $('#export').hidden=IN_CLAUDE?!downloads:false;
+  $('#import').hidden=IN_CLAUDE||!isAdmin();
   $('#signout').hidden=IN_CLAUDE||!!BUILT_IN_PASSWORD;
 }
 
@@ -1060,7 +1085,7 @@ function logHtml(l){
   const a=l.activity||[];
   return a.length?a.map(x=>'<li>'+esc(x.text)+'<time>'+fmtTime(x.t)+(x.by?' · '+esc(x.by):'')+'</time></li>').join(''):'<li>No activity yet.</li>';
 }
-function closeDrawer(){$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');state.editing=null}
+function closeDrawer(){$('#drawer').classList.remove('on');$('#scrim').classList.remove('on');state.editing=null;imp=null}
 async function saveDrawer(){
   const name=$('#f_name').value.trim();
   if(!name){toast('Enter a name for this lead.');$('#f_name').focus();return}
@@ -1120,6 +1145,204 @@ async function exportCsv(){
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 
+/* ---------- import (CSV) ---------- */
+/* Columns use the same names as the lead form. A few other headers are also accepted
+   so a file from "Download leads (CSV)" can be imported back. */
+const IMPORT_COLS=[
+  {k:'name',h:['Name']},{k:'company',h:['Company']},{k:'phone',h:['Phone']},{k:'email',h:['Email']},
+  {k:'project',h:['Project type','Project']},{k:'usState',h:['State']},{k:'projectUrl',h:['Project link']},
+  {k:'source',h:['Source']},{k:'stage',h:['Stage']},{k:'bidSub',h:['Bid status']},
+  {k:'followUp',h:['Next follow-up','Follow-up']},{k:'assignedName',h:['Assigned to']},{k:'notes',h:['Project description']}
+];
+const IMPORT_REQUIRED=['name','phone'];
+let imp=null;
+function parseCsv(text){
+  text=String(text).replace(/^\ufeff/,'');
+  const rows=[];let row=[],f='',q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;
+    else if(c===','){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}
+    else f+=c;
+  }
+  if(f!==''||row.length){row.push(f);rows.push(row)}
+  return rows.filter(r=>r.some(v=>String(v).trim()!==''));
+}
+const impKey=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
+const letters=v=>String(v||'').toLowerCase().replace(/[^a-z]/g,'');
+const linkKey=u=>{u=safeUrl(u);return u?u.toLowerCase().replace(/^https?:\/\/(www\.)?/,'').replace(/\/+$/,''):''};
+function pickFrom(list,v){const k=impKey(v);return list.find(x=>impKey(x)===k)||null}
+function parseUsDate(v){
+  const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(v).trim());if(!m)return null;
+  const mo=+m[1],d=+m[2],y=+m[3];const dt=new Date(y,mo-1,d);
+  if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d)return null;
+  return y+'-'+pad(mo)+'-'+pad(d);
+}
+const STAGE_IN={underreview:'review',bid:'bid',nobid:'nobid',bidinprogress:'progress',bidsigned:'signed',bidclosed:'closed'};
+const SUB_IN={inprogress:'progress',signed:'signed',closed:'closed'};
+function readImportFile(file){
+  const r=new FileReader();
+  r.onload=()=>{
+    const rows=parseCsv(r.result);
+    imp={file:file.name,replace:false,rows:[],fileError:'',ignored:[]};
+    if(!rows.length){imp.fileError='The file is empty.';return openImport()}
+    const head=rows[0].map(impKey),map={};
+    IMPORT_COLS.forEach(c=>{const i=head.findIndex(h=>c.h.some(x=>impKey(x)===h));if(i>-1)map[c.k]=i});
+    imp.ignored=rows[0].filter((h,i)=>h.trim()&&!Object.values(map).includes(i));
+    const missing=IMPORT_REQUIRED.filter(k=>map[k]==null).map(k=>IMPORT_COLS.find(c=>c.k===k).h[0]);
+    if(missing.length){imp.fileError='Missing column'+(missing.length>1?'s':'')+': '+missing.join(', ')+'. The first row must hold the column names.';return openImport()}
+    if(rows.length<2){imp.fileError='The file has column names but no leads.';return openImport()}
+    imp.rows=rows.slice(1).map((r,i)=>{const raw={};IMPORT_COLS.forEach(c=>{raw[c.k]=map[c.k]!=null?String(r[map[c.k]]==null?'':r[map[c.k]]).trim():''});return {n:i+2,raw}});
+    validateImport();openImport();
+  };
+  r.onerror=()=>toast('Could not read that file.');
+  r.readAsText(file);
+}
+/* Checks every row and builds the lead it would save. */
+function validateImport(){
+  const byLink={};state.leads.forEach(l=>{const k=linkKey(l.projectUrl);if(k&&!byLink[k])byLink[k]=l});
+  const seen={};
+  imp.rows.forEach(row=>{
+    const v=row.raw,err=[],out={};
+    if(!v.name)err.push('Name is empty');
+    out.name=v.name;out.company=v.company;out.notes=v.notes;
+    if(!v.phone)err.push('Phone is empty');
+    out.phone=v.phone;
+    if(v.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email))err.push('Email is not valid: '+v.email);
+    out.email=v.email;
+    if(!v.project)err.push('Project type is empty');
+    else{out.project=pickFrom(PROJECTS,v.project);if(!out.project)err.push('Unknown Project type: '+v.project)}
+    if(!v.source)err.push('Source is empty');
+    else{out.source=pickFrom(SOURCES,v.source==='Tender'?'Bids':v.source);if(!out.source)err.push('Unknown Source: '+v.source)}
+    let key='review';
+    if(v.stage){key=STAGE_IN[letters(v.stage)];if(!key){err.push('Unknown Stage: '+v.stage);key='review'}}
+    if(key==='bid'){key='progress';if(v.bidSub){const sb=SUB_IN[letters(v.bidSub)];if(sb)key=sb;else err.push('Unknown Bid status: '+v.bidSub)}}
+    else if(v.bidSub&&key!=='progress'&&key!=='signed'&&key!=='closed')err.push('Bid status is only allowed when Stage is Bid');
+    Object.assign(out,fromKey(key));
+    out.followUp='';
+    if(v.followUp){out.followUp=parseUsDate(v.followUp);if(!out.followUp){err.push('Next follow-up must be a date as MM/DD/YYYY: '+v.followUp);out.followUp=''}}
+    out.assignedName='';
+    if(v.assignedName&&impKey(v.assignedName)!=='unassigned'){const a=pickFrom(ASSIGNEES,fixName(v.assignedName));if(a)out.assignedName=a;else err.push('Unknown Assigned to: '+v.assignedName+' (use '+ASSIGNEES.join(', ')+')')}
+    out.usState=v.usState?(pickFrom(US_STATES,v.usState)||v.usState):'';
+    out.projectUrl='';row.target=null;
+    if(v.projectUrl){
+      const u=safeUrl(v.projectUrl);let okUrl=false;try{okUrl=/\./.test(new URL(u).hostname)}catch(x){}
+      if(!okUrl)err.push('Project link is not a valid link: '+v.projectUrl);
+      else{
+        out.projectUrl=u;const k=linkKey(u);
+        if(seen[k])err.push('Same Project link as row '+seen[k]);
+        else{seen[k]=row.n;
+          const ex=byLink[k];
+          if(ex){if(imp.replace)row.target=ex.id;else err.push('Project link already exists in lead "'+ex.name+'"')}
+        }
+      }
+    }
+    row.err=err;row.lead=out;
+  });
+}
+function impStats(){
+  const ok=imp.rows.filter(r=>!r.err.length);
+  return {ok,bad:imp.rows.filter(r=>r.err.length),rep:ok.filter(r=>r.target)};
+}
+function openImport(){state.editing='import';state.armed=null;renderImport();$('#drawer').classList.add('on');$('#scrim').classList.add('on')}
+function impHead(sub){
+  return '<div class="dh"><span class="chip-ic" style="--kc:var(--navy)">'+ic('upload','lg')+'</span>'+
+    '<div style="min-width:0"><h2 id="dtitle">Import leads</h2><div class="sub">'+esc(sub)+'</div></div>'+
+    '<button class="x-btn" data-act="close" aria-label="Close">'+ic('x')+'</button></div>';
+}
+const impCols='<p class="imp-help">Columns: '+IMPORT_COLS.filter(c=>c.k!=='bidSub').map(c=>'<code>'+c.h[0]+'</code>').join('')+
+  '<br>Name and Phone are required. Dates as MM/DD/YYYY. Project type, Source, Stage and Assigned to must match the lists in the lead form.</p>';
+function renderImport(){
+  if(!imp)return;
+  if(imp.result)return renderImportResult();
+  if(imp.fileError){
+    $('#drawer').innerHTML=impHead(imp.file)+'<div class="imp-err">'+esc(imp.fileError)+'</div>'+impCols+
+      '<div class="actions"><button class="btn primary" data-act="impagain">'+ic('upload','sm')+'Choose another file</button><button class="btn" data-act="imptemplate">'+ic('download','sm')+'Download template</button><button class="btn sp" data-act="close">Cancel</button></div>';
+    return;
+  }
+  const st=impStats();
+  const row=r=>{
+    const l=r.lead,bad=r.err.length;
+    const meta=[l.company,l.project,l.usState,SNAME[keyOf(l)],l.assignedName?'→ '+l.assignedName:''].filter(Boolean).join(' · ');
+    return '<div class="imp-row"><span class="rn">Row '+r.n+'</span><div><div class="nm">'+esc(l.name||'(no name)')+'</div>'+
+      (meta?'<div class="meta">'+esc(meta)+'</div>':'')+(bad?'<ul>'+r.err.map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul>':'')+'</div>'+
+      '<span class="st '+(bad?'bad':r.target?'rep':'ok')+'">'+(bad?'Problem':r.target?'Replaces':'Ready')+'</span></div>';
+  };
+  const dupes=imp.rows.some(r=>r.target||r.err.some(e=>e.indexOf('already exists')>-1));
+  $('#drawer').innerHTML=impHead(imp.file+' · '+imp.rows.length+' row'+(imp.rows.length===1?'':'s'))+
+    '<div class="imp-sum"><span class="chip" style="--sc:var(--c-signed)">'+ic('check')+st.ok.length+' ready to import</span>'+
+      '<span class="chip" style="--sc:var(--danger)">'+ic('xcircle')+st.bad.length+' with problems</span>'+
+      (st.rep.length?'<span class="chip" style="--sc:var(--c-progress)">'+ic('link')+st.rep.length+' will replace existing</span>':'')+'</div>'+
+    (dupes||imp.replace?'<label class="imp-opt"><input type="checkbox" id="imp_replace"'+(imp.replace?' checked':'')+'><span><b>Replace leads that have the same Project link</b><small>Off: those rows are skipped as duplicates. On: the existing lead is updated with the values from the file; its history is kept.</small></span></label>':'')+
+    (imp.ignored.length?'<p class="imp-help">Ignored columns: '+imp.ignored.map(h=>'<code>'+esc(h)+'</code>').join('')+'</p>':'')+
+    '<div class="imp-list">'+imp.rows.map(row).join('')+'</div>'+
+    '<p class="imp-help" style="margin-top:12px">Rows with problems are not saved. Fix them in the file and import it again.</p>'+
+    '<div class="actions"><button class="btn primary" data-act="impgo"'+(st.ok.length?'':' disabled')+'>'+ic('upload','sm')+'Import '+st.ok.length+' lead'+(st.ok.length===1?'':'s')+'</button>'+
+      '<button class="btn" data-act="close">Cancel</button><button class="btn sp" data-act="impagain">Choose another file</button></div>';
+}
+/* Builds the lead exactly as the Add lead form would. */
+function buildImportedLead(r){
+  const o=r.lead,now=Date.now(),by=actor();
+  const fields={name:o.name,company:o.company,phone:o.phone,email:o.email,project:o.project,source:o.source,followUp:o.followUp,notes:o.notes,
+    stage:o.stage,bidSub:o.bidSub,updated:now,usState:o.usState,projectUrl:o.projectUrl};
+  const base=r.target?state.leads.find(x=>x.id===r.target):null;
+  const lead=Object.assign({},base||{id:newId(),created:now,activity:[{t:now,text:'Lead created (CSV import)',by}]},fields);
+  if(base){
+    lead.activity=[{t:now,text:'Updated from CSV import',by}].concat(base.activity||[]);
+    if(keyOf(base)!==keyOf(lead))lead.activity=[{t:now,text:'Moved from '+SNAME[keyOf(base)]+' to '+SNAME[keyOf(lead)],by}].concat(lead.activity);
+  }
+  const before=base?ownerName(base):'';
+  if(o.assignedName!==before){
+    const m=memberByName(o.assignedName);
+    Object.assign(lead,{assignedName:o.assignedName,assignedTo:m?m.email:'',assignedAt:now,assignedBy:by});
+    lead.activity=[{t:now,text:o.assignedName?'Assigned to '+o.assignedName:'Unassigned',by}].concat(lead.activity||[]);
+  }
+  return lead;
+}
+async function runImport(){
+  const st=impStats();if(!st.ok.length)return;
+  const btn=document.querySelector('[data-act="impgo"]');
+  const saved=[],failed=st.bad.map(r=>({n:r.n,name:r.lead.name,why:r.err}));
+  for(let i=0;i<st.ok.length;i++){
+    const r=st.ok[i];
+    if(btn){btn.disabled=true;btn.textContent='Importing '+(i+1)+' of '+st.ok.length+'…'}
+    const lead=clean(buildImportedLead(r));
+    try{
+      if(IN_CLAUDE)await saveLead(lead);
+      else{await api('POST',{lead});localUpsert(lead)}
+      saved.push({n:r.n,name:lead.name,replaced:!!r.target});
+    }catch(e){
+      if(!PW&&!IN_CLAUDE)return;
+      failed.push({n:r.n,name:lead.name,why:['Not saved: '+(e&&e.message?e.message:'server error')]});
+    }
+  }
+  failed.sort((a,b)=>a.n-b.n);
+  imp.result={saved,failed};
+  try{await loadAll()}catch(e){}
+  renderImport();
+  toast(saved.length+' lead'+(saved.length===1?'':'s')+' imported'+(failed.length?' · '+failed.length+' failed':''));
+}
+function renderImportResult(){
+  const {saved,failed}=imp.result,rep=saved.filter(x=>x.replaced).length;
+  $('#drawer').innerHTML=impHead(imp.file)+
+    '<div class="imp-sum"><span class="chip" style="--sc:var(--c-signed)">'+ic('check')+saved.length+' saved'+(rep?' ('+rep+' replaced)':'')+'</span>'+
+      '<span class="chip" style="--sc:var(--danger)">'+ic('xcircle')+failed.length+' failed</span></div>'+
+    (failed.length?'<h3 style="margin:4px 0 10px;font:600 15px var(--head);color:var(--navy)">Not imported</h3><div class="imp-list">'+failed.map(f=>
+      '<div class="imp-row"><span class="rn">Row '+f.n+'</span><div><div class="nm">'+esc(f.name||'(no name)')+'</div><ul>'+f.why.map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul></div><span class="st bad">Failed</span></div>').join('')+'</div>'
+      :'<div class="empty"><span>'+ic('check')+'</span><b>All rows were imported</b>The leads are now in the list.</div>')+
+    '<div class="actions"><button class="btn primary" data-act="close">Done</button><button class="btn sp" data-act="impagain">'+ic('upload','sm')+'Import another file</button></div>';
+}
+function downloadImportTemplate(){
+  const cols=IMPORT_COLS.filter(c=>c.k!=='bidSub').map(c=>c.h[0]);
+  const ex=['Jane Smith','Acme Builders','+1 555 0100','jane@acme.com',PROJECTS[0],'Texas','https://example.com/project','Bids','Under Review','01/15/2027',ASSIGNEES[0]||'','Two-storey office, 12,000 sq ft'];
+  const cell=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const text='\ufeff'+cols.map(cell).join(',')+'\r\n'+ex.map(cell).join(',')+'\r\n';
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));a.download='pearls-leads-import-template.csv';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
   const t=e.target;
@@ -1132,6 +1355,9 @@ document.addEventListener('click',async e=>{
     if(a==='close')closeDrawer();
     else if(a==='save')saveDrawer();
     else if(a==='note')addNote();
+    else if(a==='impgo')runImport();
+    else if(a==='imptemplate')downloadImportTemplate();
+    else if(a==='impagain'){const f=$('#importfile');f.value='';f.click()}
     else if(a==='tmedit'){state.teamEdit=act.dataset.email;state.armed=null;renderView();window.scrollTo(0,0)}
     else if(a==='tmcancel'){state.teamEdit=null;renderView()}
     else if(a==='tmnew'){state.teamEdit=null;state.teamNew=act.dataset.name;renderView();window.scrollTo(0,0);setTimeout(()=>{const e=$('#tm_email');if(e)e.focus()},50)}
@@ -1150,6 +1376,7 @@ document.addEventListener('click',async e=>{
   }
   if(t.closest('#add')){openDrawer(null);return}
   if(t.closest('#export')){exportCsv();return}
+  if(t.closest('#import')){const f=$('#importfile');f.value='';f.click();return}
   if(t.closest('#signout')){signOut(false);return}
   if(t.id==='cleardue'){state.due=false;renderAll();return}
   if(t.id==='clearowner'){state.owner='all';renderAll();return}
@@ -1175,13 +1402,15 @@ document.addEventListener('change',e=>{
   if(t.id==='fregion'){state.region=t.value;renderAll()}
   if(t.id==='f_stage'){const w=$('#f_bidsub_wrap');if(w)w.hidden=t.value!=='bid'}
   if(t.id==='fsort'){state.sort=t.value;updateLeadsList()}
+  if(t.id==='importfile'&&t.files&&t.files[0]){readImportFile(t.files[0]);return}
+  if(t.id==='imp_replace'&&imp){imp.replace=t.checked;validateImport();renderImport();return}
 });
 document.addEventListener('input',e=>{if(e.target.id==='q'){state.q=e.target.value;updateLeadsList()}});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&state.editing)closeDrawer();
   if(e.key==='Enter'){
     if(e.target.id==='f_note'){e.preventDefault();addNote()}
-    else if(state.editing&&e.target.tagName==='INPUT'&&e.target.id!=='f_note'){e.preventDefault();saveDrawer()}
+    else if(state.editing&&state.editing!=='import'&&e.target.tagName==='INPUT'&&e.target.id!=='f_note'){e.preventDefault();saveDrawer()}
     else if(e.target.classList&&e.target.classList.contains('card2'))openDrawer(e.target.dataset.id);
   }
 });
